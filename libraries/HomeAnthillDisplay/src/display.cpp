@@ -162,14 +162,23 @@ namespace ha {
     /**
      * Draws a small title and a larger value line, then sends the frame to the OLED.
      */
-    void draw_lines(const char* title, const char* detail) {
+    void draw_lines(const char* title, const char* detail, bool compact_detail = false) {
       begin_frame();
       oled().setTextSize(1);
       oled().setCursor(0, 0);
       oled().print(title);
       oled().setTextSize(2);
       oled().setCursor(0, 14);
-      oled().print(detail);
+      if (compact_detail && strlen(detail) > 10 && strlen(detail) <= 12) {
+        // At double size, each glyph is 10 pixels wide plus 2 pixels of spacing.
+        for (int16_t i = 0; detail[i] != '\0'; ++i) {
+          const char glyph[] = {detail[i], '\0'};
+          oled().setCursor(i * 10, 14);
+          oled().print(glyph);
+        }
+      } else {
+        oled().print(detail);
+      }
       oled().display();
     }
 
@@ -321,7 +330,7 @@ namespace ha {
 
     /**
      * Keeps a button-free display awake while respecting temporary message timing.
-     * Selects feature data when needed, or redraws it when the policy requests it.
+     * Selects feature data when needed and refreshes the current value when it changes.
      */
     void update_always_on() {
       sleep_until = 0;
@@ -332,6 +341,8 @@ namespace ha {
       }
       if (policy.redraw_always_on || render.screen != Screen::Feature) {
         render_next_feature();
+      } else {
+        refresh_feature();
       }
     }
 
@@ -533,6 +544,16 @@ namespace ha {
       oled().print(lines[i] != nullptr ? lines[i] : "");
     }
     oled().display();
+  }
+
+  void display_set_overlay(const char* title, const char* detail) {
+    if (!available) {
+      return;
+    }
+    overlay_active = true;
+    sleep_until = 0;
+    power_on();
+    draw_lines(title, detail, true);
   }
 
   /**

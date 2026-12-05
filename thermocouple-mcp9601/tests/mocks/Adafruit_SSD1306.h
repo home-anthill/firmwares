@@ -34,6 +34,7 @@ struct DisplayMockState {
   const char* last_print_str{nullptr};
   std::vector<std::string> prints;
   std::vector<uint8_t> commands;
+  std::vector<uint8_t> text_sizes;
 
   static DisplayMockState& instance() {
     static DisplayMockState s;
@@ -63,7 +64,9 @@ public:
     state.commands.push_back(c);
   }
 
-  void setTextSize(uint8_t /*s*/) override          {}
+  void setTextSize(uint8_t size) override {
+    DisplayMockState::instance().text_sizes.push_back(size);
+  }
   void setTextColor(uint16_t /*c*/) override        {}
   void cp437(bool /*x*/) override                   {}
   void setCursor(int16_t /*x*/, int16_t /*y*/) override {}

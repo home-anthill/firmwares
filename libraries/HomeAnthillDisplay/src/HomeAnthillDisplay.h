@@ -43,6 +43,7 @@ namespace ha {
   void display_set_connectivity_status(bool wifi_connected, bool mqtt_connected);
   void display_sleep_for(unsigned long duration_ms);
   void display_set_overlay(const char* line1, const char* line2, const char* line3, const char* line4 = "");
+  void display_set_overlay(const char* title, const char* detail);
   void display_clear_overlay();
 
 #ifdef HOME_ANTHILL_TEST_OLED_DISPLAY

@@ -1,9 +1,16 @@
 #pragma once
 
+// Device identity used for registration and controller command validation.
+#define MANUFACTURER "ks89"
+#define MODEL "thermocouple"
+
+// Set false to bypass WiFi, MQTT, registration and all online features.
+#define ONLINE_FEATURES_ENABLED true
+
 // OLED hardware support. When false, shared display operations do not touch hardware.
 // HomeAnthillDisplay and its OLED build dependencies are still compiled.
 // Use OLED_RESET=-1 to connect OLED reset to the board reset.
-#define OLED_DISPLAY false
+#define OLED_DISPLAY true
 #define OLED_RESET -1 
 
 // Optional GPIO button for display power saving/restart controls.
@@ -17,14 +24,15 @@
 
 // Default ESP32 DevModule C configuration
 #define BOARD_RGB_LED_PIN 38
+// STATUS LEDs
+#define BOARD_GREEN_LED_PIN 10
+#define BOARD_YELLOW_LED_PIN 12
 
 // MCP9601 converter address.
 #define THERMOCOUPLE_I2C_ADDRESS 0x67
 
 // Probe type: K, J, T, N, S, E, B or R (uppercase character).
-#ifndef THERMOCOUPLE_TYPE
 #define THERMOCOUPLE_TYPE 'K'
-#endif
 
 // Map the configured probe type to the Adafruit driver constant.
 #if THERMOCOUPLE_TYPE == 'K'

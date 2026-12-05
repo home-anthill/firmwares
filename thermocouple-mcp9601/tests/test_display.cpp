@@ -76,6 +76,7 @@ protected:
     state.last_print_str = nullptr;
     state.prints.clear();
     state.commands.clear();
+    state.text_sizes.clear();
   }
 
   void initDisplayForUpdate() {
@@ -96,6 +97,21 @@ protected:
     ha::display_update();
   }
 };
+
+TEST_F(DisplayTest, FaultOverlayUsesNormalTitleAndValueSizes) {
+  initDisplayForUpdate();
+  ha::display_set_overlay("Error 4", "Open + Short");
+
+  const auto& state = DisplayMockState::instance();
+  EXPECT_EQ(state.text_sizes, (std::vector<uint8_t>{1, 2}));
+  ASSERT_EQ(state.prints.size(), 13u);
+  EXPECT_EQ(state.prints.front(), "Error 4");
+  std::string detail;
+  for (size_t i = 1; i < state.prints.size(); ++i) {
+    detail += state.prints[i];
+  }
+  EXPECT_EQ(detail, "Open + Short");
+}
 
 TEST_F(DisplayTest, InitDisplayCallsBeginOnce) {
   ha::display_init(display_config);
@@ -415,6 +431,22 @@ TEST_F(DisplayTest, DisabledButtonKeepsDisplayOnPastStartupTimeout) {
 
   EXPECT_TRUE(ha::display_is_powered_for_test());
   EXPECT_TRUE(DisplayMockState::instance().commands.empty());
+}
+
+TEST_F(DisplayTest, DisabledButtonRefreshesChangedTemperature) {
+  display_config.button_enabled = false;
+  initDisplayForUpdate();
+  addFeatureValue(0, "temperature", "°C", 23.4f, true);
+  ha::display_update();
+  clearDisplayMockCalls();
+
+  g_feature_values[0].value = 23.5f;
+  ha::display_update();
+  ha::display_update();
+
+  EXPECT_EQ(DisplayMockState::instance().display_count, 1);
+  ASSERT_EQ(DisplayMockState::instance().prints.size(), 2u);
+  EXPECT_EQ(DisplayMockState::instance().prints[1], std::string("23.5 \xF8""C"));
 }
 
 TEST_F(DisplayTest, DisabledButtonIgnoresCommandSleep) {

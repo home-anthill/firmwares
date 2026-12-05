@@ -67,40 +67,77 @@ bool get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* nam
   return false;
 }
 
-// Temporarily disabled: temperatureStatus MQTT telemetry and alarms.
-// static TempSensorError previous_temperature_error = TEMP_SENSOR_OK;
-// static bool temperature_status_pending = false;
+static constexpr unsigned long TEMPERATURE_FAULT_CONFIRM_MS = 30000;
+static bool temperature_fault_timing = false;
+static unsigned long temperature_fault_started_at = 0;
+static TempSensorError previous_temperature_error = TEMP_SENSOR_OK;
+static bool temperature_status_pending = false;
 
 void read_and_send_temperature() {
   const TempSensorReading reading = temp_get_temperature();
   const float value = reading.temperature;
+  if (reading.error == TEMP_SENSOR_OK) {
+    temperature_fault_timing = false;
+  } else {
+    const unsigned long now = millis();
+    if (!temperature_fault_timing) {
+      temperature_fault_timing = true;
+      temperature_fault_started_at = now;
+    }
+    if (previous_temperature_error == TEMP_SENSOR_OK &&
+        now - temperature_fault_started_at < TEMPERATURE_FAULT_CONFIRM_MS) {
+      return;
+    }
+  }
+
   const TempSensorError error = reading.error;
+  const bool status_changed = error != previous_temperature_error;
+  if (status_changed && error != TEMP_SENSOR_OK) {
+    const char* description = "Unknown";
+    switch (error) {
+      case TEMP_SENSOR_INIT_ERROR: description = "Init err."; break;
+      case TEMP_SENSOR_OPEN_CIRCUIT: description = "Open circ."; break;
+      case TEMP_SENSOR_SHORT_CIRCUIT: description = "Short circ."; break;
+      case TEMP_SENSOR_OPEN_AND_SHORT: description = "Open + Short"; break;
+      case TEMP_SENSOR_INVALID_READING: break;
+      case TEMP_SENSOR_OK: break;
+    }
+    char error_code[18];
+    snprintf(error_code, sizeof(error_code), "Error %d", static_cast<int>(error));
+    ha::display_set_overlay(error_code, description);
+  }
+
   Serial.printf("temperatureStatus: %d\n", static_cast<int>(error));
-  // Temporarily disabled: report status only on Serial.
-  // feature_values_set("temperatureStatus", error);
-  // char status_feature_uuid[37];
-  // if (get_feature_uuid_by_name(status_feature_uuid, sizeof(status_feature_uuid), "temperatureStatus")) {
-  //   // Persist every status sample, including recovery, through the normal sensor pipeline.
-  //   ha::mqtt_notify_value(saved_device_uuid, status_feature_uuid, "temperatureStatus", error,
-  //                              mqtt_config, false, "temperature-status");
-  //   if ((temperature_status_pending || error != previous_temperature_error) && error != TEMP_SENSOR_OK && mqtt_client.connected()) {
-  //     // in case of a new error send it via mqtt as alarm
-  //     ha::mqtt_notify_alarm(saved_device_uuid, status_feature_uuid, "temperatureStatus",
-  //                                "temperature-status", error, mqtt_config);
-  //   }
-  // } else {
-  //   Serial.println("temperatureStatus feature missing; re-register this device");
-  // }
-  // previous_temperature_error = error;
-  // temperature_status_pending = false;
-  if (!isfinite(value)) {
+  feature_values_set("temperatureStatus", error);
+  char status_feature_uuid[37];
+  if (get_feature_uuid_by_name(status_feature_uuid, sizeof(status_feature_uuid), "temperatureStatus")) {
+    if (status_changed) {
+      ha::mqtt_notify_value(saved_device_uuid, status_feature_uuid, "temperatureStatus", error,
+                            mqtt_config, false, "temperature-status");
+    }
+    if ((temperature_status_pending || status_changed) && error != TEMP_SENSOR_OK && mqtt_client.connected()) {
+      // in case of a new error send it via mqtt as alarm
+      ha::mqtt_notify_alarm(saved_device_uuid, status_feature_uuid, "temperatureStatus",
+                                 "temperature-status", error, mqtt_config);
+    }
+  } else {
+    Serial.println("temperatureStatus feature missing; re-register this device");
+  }
+  previous_temperature_error = error;
+  temperature_status_pending = false;
+  if (status_changed && error == TEMP_SENSOR_OK) {
+    ha::display_clear_overlay();
+  }
+  if (error != TEMP_SENSOR_OK || !isfinite(value)) {
     return;
   }
   feature_values_set("temperature", value);
+#if ONLINE_FEATURES_ENABLED
   char feature_uuid[37];
   if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), "temperature")) {
     ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "temperature", value, mqtt_config);
   }
+#endif
 }
 
 void send_online_status() {
@@ -117,27 +154,36 @@ void send_online_status() {
 
 void publish_initial_values() {
   Serial.println("publish_initial_values - called");
-  // Temporarily disabled: reannounce status alarms after reconnect.
-  // temperature_status_pending = true;
+  temperature_status_pending = true;
   read_and_send_temperature();
+#if ONLINE_FEATURES_ENABLED
   send_online_status();
+#endif
 }
 
 void alarms_init() {
   alarm_temperature = Alarm.timerRepeat(5, read_and_send_temperature);
   Alarm.disable(alarm_temperature);
+#if ONLINE_FEATURES_ENABLED
   alarm_online = Alarm.timerRepeat(60, send_online_status);
   Alarm.disable(alarm_online);
+#endif
 }
 
 void alarms_enable() {
   Alarm.enable(alarm_temperature);
+#if ONLINE_FEATURES_ENABLED
   Alarm.enable(alarm_online);
+#endif
 }
 
 void alarms_disable() {
+  // A pause in sampling breaks an unconfirmed run of faulty readings.
+  temperature_fault_timing = false;
   Alarm.disable(alarm_temperature);
+#if ONLINE_FEATURES_ENABLED
   Alarm.disable(alarm_online);
+#endif
 }
 
 void init_sensors() {
@@ -165,16 +211,16 @@ JsonDocument buildFeatures() {
   temperature["spec"]["max"] = 1372;
   temperature["spec"]["step"] = 0.0625;
 
-  // JsonObject temperature_status = array.add<JsonObject>();
-  // temperature_status["type"] = "sensor";
-  // temperature_status["name"] = "temperatureStatus";
-  // temperature_status["enable"] = true;
-  // temperature_status["order"] = 2;
-  // temperature_status["unit"] = "-";
-  // temperature_status["spec"]["format"] = "int";
-  // temperature_status["spec"]["min"] = 0;
-  // temperature_status["spec"]["max"] = 5;
-  // temperature_status["spec"]["step"] = 1;
+  JsonObject temperature_status = array.add<JsonObject>();
+  temperature_status["type"] = "sensor";
+  temperature_status["name"] = "temperatureStatus";
+  temperature_status["enable"] = true;
+  temperature_status["order"] = 2;
+  temperature_status["unit"] = "-";
+  temperature_status["spec"]["format"] = "int";
+  temperature_status["spec"]["min"] = 0;
+  temperature_status["spec"]["max"] = 5;
+  temperature_status["spec"]["step"] = 1;
 
   JsonObject online = array.add<JsonObject>();
   online["type"] = "sensor";
@@ -192,13 +238,23 @@ void setup() {
   delay(1000);
 
   Serial.println("setup - starting...");
-  ha::display_init(display_config);
+  ha::DisplayPolicy display_policy;
+  display_policy.decimals_with_unit = 2;
+  display_policy.visible = [](const FeatureValue& value) {
+    return strcmp(value.name, "temperature") == 0;
+  };
+  ha::display_init(display_config, display_policy);
 
   // 0. configure hardware
   rgbLedWrite(BOARD_RGB_LED_PIN, 0, 0, 0);
+  digitalWrite(BOARD_GREEN_LED_PIN, LOW);
+  pinMode(BOARD_GREEN_LED_PIN, OUTPUT);
+  digitalWrite(BOARD_YELLOW_LED_PIN, LOW);
+  pinMode(BOARD_YELLOW_LED_PIN, OUTPUT);
   // set time to Saturday 00:00:00am Jan 1 2025
   setTime(0, 0, 0, 1, 1, 25);
 
+#if ONLINE_FEATURES_ENABLED
 // 1. prepare wifi_client
 //    If SSL is enabled, add root ca to wifi_client to be used for secure connections
 //    This root ca will be used by all network components like mqtt and htpp
@@ -220,7 +276,7 @@ void setup() {
   ha::display_update();
   ha::wifi_connect(wifi_config, mac_address);
   ha::display_set_connectivity_status(true, false);
-  ha::display_show_message("WiFi status", "Online");
+  ha::display_update();
 
   // 4. register to the server
   Serial.println("setup - registering this device...");
@@ -233,10 +289,13 @@ void setup() {
     return;
   }
 
+#endif
+
   // 5. instantiate alarms, but disable them
   Serial.println("setup - init alarms (still disabled)...");
   alarms_init();
 
+#if ONLINE_FEATURES_ENABLED
   // 6. read device UUID from preferences
   //    if it's the first boot, it will be the same already stored in global variable 'saved_device_uuid',
   //    because already filled during the registration process.
@@ -266,6 +325,14 @@ void setup() {
     return;
   }
   ha::feature_values_init(saved_features, false);
+#else
+  // Local display values use the firmware specification, without registration.
+  doc_features = buildFeatures();
+  saved_features = doc_features.as<JsonArray>();
+  ha::feature_values_init(saved_features, false);
+  alarms_enable();
+  Serial.println("setup - online features disabled; running locally for testing purposes");
+#endif
 
   // 8. init sensors
   init_sensors();
@@ -274,6 +341,7 @@ void setup() {
 }
 
 void loop() {
+#if ONLINE_FEATURES_ENABLED
   // if 'saved_device_uuid' is not defined, it's an unregistered device
   if (strlen(saved_device_uuid) == 0) {
     Serial.println("loop - saved_device_uuid NOT FOUND, cannot continue...");
@@ -289,7 +357,6 @@ void loop() {
     Serial.println("loop - WiFi connection lost!");
     ha::wifi_reconnect(wifi_config, mac_address);
     ha::display_set_connectivity_status(true, mqtt_client.connected());
-    ha::display_show_message("WiFi status", "Online");
   }
 
   // if not connected to mqtt server, try to reconnect
@@ -299,7 +366,6 @@ void loop() {
     Serial.println("loop - mqtt connecting...");
     ha::mqtt_connect(saved_device_uuid, mqtt_config);
     ha::display_set_connectivity_status(true, true);
-    ha::display_show_message("MQTT status", "Online");
     publish_initial_values();
     // starts alarms
     alarms_enable();
@@ -316,6 +382,8 @@ void loop() {
     ha::display_set_connectivity_status(ha::wifi_get_status() == WL_CONNECTED, false);
     ha::display_update();
   }
+
+#endif
 
   ha::display_update();
   Alarm.delay(100);

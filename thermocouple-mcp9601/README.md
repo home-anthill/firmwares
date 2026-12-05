@@ -4,6 +4,17 @@ Reads a configurable thermocouple (type K by default) through `Adafruit_MCP9601`
 publishes temperature over MQTT, with an online heartbeat every 60 seconds.
 Uses the standard sensor connection flow; sampling pauses during network outages.
 
+## Local operation
+
+`ONLINE_FEATURES_ENABLED` defaults to `true` in `config.h`. Set it to `false`
+and rebuild to skip WiFi, registration, MQTT, online heartbeats, and reading
+stored device UUID/features. Local display values use `buildFeatures()` instead
+of registration data.
+
+`secrets.h` and the external build dependencies are still required. Placeholder
+credentials from `secrets-template` are sufficient for local mode.
+
+
 ## Hardware and connections
 
 Use an ESP32, an MCP9601 thermocouple PCB at `0x67`, and a matching thermocouple probe (type K by default).
@@ -69,17 +80,7 @@ arduino-cli lib install "ArduinoJson"@7.4.3 "PubSubClient"@2.8.0 \
 
 The MCP9600 library also contains the `Adafruit_MCP9601` class.
 
-## Temporary Serial-only temperature status
-
-`temperatureStatus` registration, MQTT telemetry, alarms, and cache updates are
-currently commented out. Every temperature sample prints `temperatureStatus: N`
-to Serial at 115200 baud (codes below). No status feature registration is needed.
-Temperature and online MQTT publishing remain active. Sampling still follows the
-normal network-dependent sensor flow.
-
-The following describes the commented-out MQTT status behavior for restoration.
-
-## MQTT error alarms (temporarily disabled)
+## Temperature status and MQTT error alarms
 
 Sensor faults publish a signed alarm on
 `alarms/<deviceUuid>/features/<statusFeatureUuid>/temperature-status`, using
@@ -96,10 +97,19 @@ feature name is `temperatureStatus`; `payload.value` contains the error code:
 | 5 | Nonfinite temperature, or value outside the existing firmware range |
 
 `temperatureStatus` is a separate registered sensor feature with its own UUID.
-Every five-second sample publishes its code, including 0, to
+The firmware samples every five seconds. A fault is confirmed on the first
+faulty sample at least 30 seconds after the first nonzero status, provided no
+healthy sample or pause in sampling has interrupted the run. Changes between
+nonzero codes count toward the same interval. Invalid temperatures are skipped
+during confirmation, and a healthy sample clears the fault immediately.
+
+The firmware publishes changes in the confirmed status code to
 `sensors/<deviceUuid>/temperature-status` for normal MongoDB persistence and API
-retrieval. Its cached value also updates the optional OLED. Invalid measurements
-still skip the `temperature` publication.
+retrieval. Status starts at 0 and a return to 0 is published after a fault.
+With a nonzero status, the OLED shows the error code (for example,
+`Error 2`) and a short description such as `Open circ.`. The firmware skips updating the cached
+temperature and publishing it to MQTT until a valid reading restores the
+temperature display.
 
 Nonzero fault transitions and nonzero status on MQTT reconnection additionally
 publish the signed alarm above with a separate nonce. Repeated identical faults
@@ -121,7 +131,8 @@ From the repository root, with Arduino CLI and ESP32 board support installed:
 
 ```bash
 cp secrets-template thermocouple-mcp9601/secrets.h
-# Edit secrets.h and the existing config.h for this device.
+# Edit secrets.h for WiFi, admission and MQTT settings.
+# Set MANUFACTURER and MODEL in config.h.
 arduino-cli compile --libraries ./libraries --fqbn esp32:esp32:esp32s3 thermocouple-mcp9601
 arduino-cli upload --fqbn esp32:esp32:esp32s3 --port /dev/ttyUSB0 thermocouple-mcp9601
 ```

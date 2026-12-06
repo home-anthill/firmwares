@@ -1,0 +1,2 @@
+// Placeholder configuration consumed only by the host Bsec2 mock.
+0x00

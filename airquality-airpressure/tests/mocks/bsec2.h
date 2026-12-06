@@ -38,6 +38,7 @@ public:
     state.addresses.push_back(address);
     return address == BME68X_I2C_ADDR_LOW ? state.low_available : state.high_available;
   }
+  bool setConfig(const uint8_t* config) { return config != nullptr; }
   bool updateSubscription(bsecSensor* outputs, uint8_t count, float rate) {
     auto& state = BsecMockState::instance();
     state.subscriptions.assign(outputs, outputs + count);

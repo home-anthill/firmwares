@@ -217,6 +217,7 @@ void alarms_init();
 void alarms_enable();
 void alarms_disable();
 extern bool previous_water_level;
+extern bool water_level_published;
 extern AlarmID_t alarm_water_level;
 extern AlarmID_t alarm_online;
 void         send_online_status();
@@ -242,7 +243,9 @@ protected:
     MqttNotifyCapture::reset();
     MqttAlarmCapture::reset();
     previous_water_level = false;
+    water_level_published = false;
     MqttMockState::reset();
+    MqttMockState::instance().connected_val = true;
     FeatureValueCapture::reset();
     g_water_level = false;
     g_wifi_status = WL_CONNECTED;
@@ -270,17 +273,21 @@ TEST_F(MainInoTest, RegistersThresholdBeforeOnlineAsBooleans) {
   }
 }
 
-TEST_F(MainInoTest, PublishesBothThresholdStatesAndUpdatesCache) {
+TEST_F(MainInoTest, PublishesInitialThresholdAndChangesOnly) {
   addFeature("level", "water-feature");
-  for (bool value : {true, false}) {
+  size_t expected_publications = 0;
+  for (bool value : {false, true, false}) {
     g_water_level = value;
     read_and_send_water_level_value();
+    ASSERT_EQ(MqttNotifyCapture::instance().calls.size(), ++expected_publications);
     const auto& call = MqttNotifyCapture::instance().calls.back();
     EXPECT_EQ(call.type, "level");
     EXPECT_TRUE(call.integer_value);
     EXPECT_EQ(call.feature_uuid, "water-feature");
     EXPECT_FLOAT_EQ(call.value, value ? 1 : 0);
     EXPECT_FLOAT_EQ(FeatureValueCapture::instance().set_calls.back().value, value ? 1 : 0);
+    read_and_send_water_level_value();
+    EXPECT_EQ(MqttNotifyCapture::instance().calls.size(), expected_publications);
   }
 }
 
@@ -315,7 +322,7 @@ TEST_F(MainInoTest, ReconnectPublishesThresholdAndOnlineAndEnablesAlarms) {
   addFeature("level", "water-feature");
   addFeature("online", "online-feature");
   alarms_init();
-  EXPECT_EQ(Alarm.period(alarm_water_level), 1UL);
+  EXPECT_EQ(Alarm.period(alarm_water_level), 5UL);
   EXPECT_EQ(Alarm.period(alarm_online), 60UL);
   EXPECT_FALSE(Alarm.isEnabled(alarm_water_level));
   EXPECT_FALSE(Alarm.isEnabled(alarm_online));
@@ -326,6 +333,10 @@ TEST_F(MainInoTest, ReconnectPublishesThresholdAndOnlineAndEnablesAlarms) {
   EXPECT_EQ(MqttNotifyCapture::instance().calls[1].type, "online");
   EXPECT_TRUE(Alarm.isEnabled(alarm_water_level));
   EXPECT_TRUE(Alarm.isEnabled(alarm_online));
+  MqttMockState::instance().connected_val = false;
+  loop();
+  ASSERT_EQ(MqttNotifyCapture::instance().calls.size(), 3u);
+  EXPECT_EQ(MqttNotifyCapture::instance().calls.back().type, "online");
   alarms_disable();
   EXPECT_FALSE(Alarm.isEnabled(alarm_water_level));
   EXPECT_FALSE(Alarm.isEnabled(alarm_online));

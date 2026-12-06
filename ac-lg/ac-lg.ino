@@ -150,6 +150,7 @@ JsonDocument buildFeatures() {
   JsonObject on = array.add<JsonObject>();
   on["type"] = "controller";
   on["name"] = "on";
+  // on["displayName"] = "on";
   on["enable"] = true;
   on["order"] = 1;
   on["unit"] = "-";
@@ -159,6 +160,7 @@ JsonDocument buildFeatures() {
   JsonObject setpoint = array.add<JsonObject>();
   setpoint["type"] = "controller";
   setpoint["name"] = "setpoint";
+  // setpoint["displayName"] = "setpoint";
   setpoint["enable"] = true;
   setpoint["order"] = 2;
   setpoint["unit"] = "°C";
@@ -171,6 +173,7 @@ JsonDocument buildFeatures() {
   JsonObject mode = array.add<JsonObject>();
   mode["type"] = "controller";
   mode["name"] = "mode";
+  // mode["displayName"] = "mode";
   mode["enable"] = true;
   mode["order"] = 3;
   mode["unit"] = "-";
@@ -196,6 +199,7 @@ JsonDocument buildFeatures() {
   JsonObject fanSpeed = array.add<JsonObject>();
   fanSpeed["type"] = "controller";
   fanSpeed["name"] = "fanSpeed";
+  // fanSpeed["displayName"] = "fanSpeed";
   fanSpeed["enable"] = true;
   fanSpeed["order"] = 4;
   fanSpeed["unit"] = "-";
@@ -236,9 +240,14 @@ void setup() {
   
   // 0. configure hardware
   rgbLedWrite(BOARD_RGB_LED_PIN, 0, 0, 0); 
+  digitalWrite(BOARD_GREEN_LED_PIN, LOW);
+  pinMode(BOARD_GREEN_LED_PIN, OUTPUT);
+  digitalWrite(BOARD_YELLOW_LED_PIN, LOW);
+  pinMode(BOARD_YELLOW_LED_PIN, OUTPUT);
   // set time to Saturday 00:00:00am Jan 1 2025
   setTime(0, 0, 0, 1, 1, 25);
 
+#if ONLINE_FEATURES_ENABLED
   // 1. prepare wifi_client
   //    If SSL is enabled, add root ca to wifi_client to be used for secure connections
   //    This root ca will be used by all network components like mqtt and htpp
@@ -306,6 +315,13 @@ void setup() {
     return;
   }
   ha::feature_values_init(saved_features, true);
+#else
+  // Local display values use the firmware specification, without registration.
+  doc_features = buildFeatures();
+  saved_features = doc_features.as<JsonArray>();
+  ha::feature_values_init(saved_features, true);
+  Serial.println("setup - online features disabled; running locally for testing purposes");
+#endif
 
   // 8. init IR library
   // Run the calibration to calculate uSec timing offsets for this platform.
@@ -317,6 +333,7 @@ void setup() {
 }
 
 void loop() {
+#if ONLINE_FEATURES_ENABLED
   // if 'saved_device_uuid' is not defined, it's an unregistered device
   if (strlen(saved_device_uuid) == 0) {
     Serial.println("loop - saved_device_uuid NOT FOUND, cannot continue...");
@@ -358,6 +375,8 @@ void loop() {
     ha::display_set_connectivity_status(ha::wifi_get_status() == WL_CONNECTED, false);
     ha::display_update();
   }
+
+#endif
 
   ha::display_update();
   Alarm.delay(100);

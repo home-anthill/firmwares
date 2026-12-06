@@ -1,8 +1,20 @@
 # water-level — SEN0368 threshold detector
 
-Publishes whether liquid reaches the sensor's mounting point every second.
+Checks whether liquid reaches the sensor's mounting point every 5 seconds.
+Publishes the first reading over MQTT, then publishes only when the level changes.
 Transitions to detection send an alarm, including an initial reading already
 above threshold. It does not measure continuous height or volume.
+
+## Local operation
+
+`ONLINE_FEATURES_ENABLED` defaults to `true` in `config.h`. Set it to `false`
+and rebuild to skip WiFi, registration, MQTT, online heartbeats, and reading
+stored device UUID/features. Local display values use `buildFeatures()` instead
+of registration data.
+
+`secrets.h` and the external build dependencies are still required. Placeholder
+credentials from `secrets-template` are sufficient for local mode.
+
 
 ## Hardware and connections
 
@@ -39,8 +51,8 @@ Sensor reference: [DFRobot SEN0368 specification and wiring guide](https://wiki.
 
 ## Limitations
 
-Specified response is 500 ms. With 1-second polling, a crossing may take about
-1.5 seconds to publish, excluding network/circuit delays; this is an estimate,
+Specified response is 500 ms. With 5-second polling, a crossing may take about
+5.5 seconds to publish, excluding network/circuit delays; this is an estimate,
 not a guaranteed latency. There is no firmware warmup gate or debounce.
 
 Verify empty/full states after mounting and sensitivity adjustment. Metal,
@@ -72,7 +84,8 @@ Prepare credentials if missing:
 
 ```sh
 cp secrets-template water-level/secrets.h
-# Edit water-level/secrets.h: WiFi, MODEL, admission and MQTT settings.
+# Edit water-level/secrets.h: WiFi, admission and MQTT settings.
+# Set MANUFACTURER and MODEL in water-level/config.h.
 arduino-cli compile --libraries ./libraries --fqbn esp32:esp32:esp32s3 ./water-level/water-level.ino
 ```
 

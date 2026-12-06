@@ -3,6 +3,21 @@
 Receives signed MQTT controller commands and transmits COOLIX IR frames to a
 compatible Beko air conditioner. It has no temperature or environmental sensor.
 
+## Local operation
+
+`ONLINE_FEATURES_ENABLED` defaults to `true` in `config.h`. Set it to `false`
+and rebuild to skip WiFi, registration, MQTT, online heartbeats, and reading
+stored device UUID/features. Local display values use `buildFeatures()` instead
+of registration data.
+
+IR hardware initialization and the display remain active. MQTT commands are
+unavailable in local mode; this setting does not add local AC controls or send
+IR commands automatically.
+
+`secrets.h` and the external build dependencies are still required. Placeholder
+credentials from `secrets-template` are sufficient for local mode.
+
+
 ## Hardware and connections
 
 Use an **ESP32-S3**, the only supported board family. Connect a IR transmitter board, or an IR LED with a current-limited
@@ -65,7 +80,8 @@ Prepare credentials if missing:
 
 ```sh
 cp secrets-template ac-beko/secrets.h
-# Edit ac-beko/secrets.h: WiFi, MODEL, admission and MQTT settings.
+# Edit ac-beko/secrets.h: WiFi, admission and MQTT settings.
+# Set MANUFACTURER and MODEL in ac-beko/config.h.
 arduino-cli compile --libraries ./libraries --fqbn esp32:esp32:esp32s3 ./ac-beko/ac-beko.ino
 ```
 

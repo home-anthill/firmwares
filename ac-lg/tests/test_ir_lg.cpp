@@ -12,7 +12,7 @@
 
 #include <ArduinoJson.h>
 #include "config.h"
-#include "secrets.h"  // provides API_TOKEN, MODEL
+#include "secrets.h"
 #include "ir_lg_controller.h"
 
 void reset_command_nonce_cache_for_test();

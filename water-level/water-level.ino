@@ -47,6 +47,10 @@ AlarmID_t alarm_water_level;
 AlarmID_t alarm_online;
 
 bool previous_water_level = false;
+#if ONLINE_FEATURES_ENABLED
+bool water_level_published = false;
+bool last_published_water_level = false;
+#endif
 
 // device_uuid global variable
 char saved_device_uuid[37];
@@ -73,20 +77,35 @@ bool get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* nam
 }
 
 void read_and_send_water_level_value() {
+#if ONLINE_FEATURES_ENABLED
   const bool previous_value = previous_water_level;
+#endif
   const bool above_threshold = water_level_read();
   previous_water_level = above_threshold;
   feature_values_set("level", above_threshold);
+#if ONLINE_FEATURES_ENABLED
+  const bool publish_level = !water_level_published || last_published_water_level != above_threshold;
+  const bool reached_threshold = !previous_value && above_threshold;
+  if (!publish_level && !reached_threshold) {
+    return;
+  }
   char feature_uuid[37];
   if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), "level")) {
-    ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "level", above_threshold, mqtt_config, true);
-    if (previous_value != above_threshold && above_threshold) {
+    if (publish_level) {
+      ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "level", above_threshold, mqtt_config, true);
+      if (mqtt_client.connected()) {
+        water_level_published = true;
+        last_published_water_level = above_threshold;
+      }
+    }
+    if (reached_threshold) {
       ha::mqtt_notify_alarm(saved_device_uuid, feature_uuid, "level", "level", above_threshold,
                                  mqtt_config, true);
     }
   } else {
     Serial.println("read_and_send_water_level_value - feature uuid not found for level");
   }
+#endif
 }
 
 void send_online_status() {
@@ -104,24 +123,32 @@ void send_online_status() {
 void publish_initial_values() {
   Serial.println("publish_initial_values - called");
   read_and_send_water_level_value();
+#if ONLINE_FEATURES_ENABLED
   send_online_status();
+#endif
 }
 
 void alarms_init() {
-  alarm_water_level = Alarm.timerRepeat(1, read_and_send_water_level_value);
+  alarm_water_level = Alarm.timerRepeat(5, read_and_send_water_level_value);
   Alarm.disable(alarm_water_level);
+#if ONLINE_FEATURES_ENABLED
   alarm_online = Alarm.timerRepeat(60, send_online_status);
   Alarm.disable(alarm_online);
+#endif
 }
 
 void alarms_enable() {
   Alarm.enable(alarm_water_level);
+#if ONLINE_FEATURES_ENABLED
   Alarm.enable(alarm_online);
+#endif
 }
 
 void alarms_disable() {
   Alarm.disable(alarm_water_level);
+#if ONLINE_FEATURES_ENABLED
   Alarm.disable(alarm_online);
+#endif
 }
 
 void init_sensors() {
@@ -140,6 +167,7 @@ JsonDocument buildFeatures() {
   JsonObject water_level = array.add<JsonObject>();
   water_level["type"] = "sensor";
   water_level["name"] = "level";
+  // water_level["displayName"] = "level";
   water_level["enable"] = true;
   water_level["order"] = 1;
   water_level["unit"] = "-";
@@ -167,9 +195,14 @@ void setup() {
 
   // 0. configure hardware
   rgbLedWrite(BOARD_RGB_LED_PIN, 0, 0, 0); 
+  digitalWrite(BOARD_GREEN_LED_PIN, LOW);
+  pinMode(BOARD_GREEN_LED_PIN, OUTPUT);
+  digitalWrite(BOARD_YELLOW_LED_PIN, LOW);
+  pinMode(BOARD_YELLOW_LED_PIN, OUTPUT);
   // set time to Saturday 00:00:00am Jan 1 2025
   setTime(0, 0, 0, 1, 1, 25);
 
+#if ONLINE_FEATURES_ENABLED
   // 1. prepare wifi_client
   //    If SSL is enabled, add root ca to wifi_client to be used for secure connections
   //    This root ca will be used by all network components like mqtt and htpp
@@ -204,10 +237,13 @@ void setup() {
     return;
   }
 
+#endif
+
   // 5. instantiate alarms, but disable them
   Serial.println("setup - init alarms (still disabled)...");
   alarms_init();
 
+#if ONLINE_FEATURES_ENABLED
   // 6. read device UUID from preferences
   //    if it's the first boot, it will be the same already stored in global variable 'saved_device_uuid',
   //    because already filled during the registration process.
@@ -237,6 +273,14 @@ void setup() {
     return;
   }
   ha::feature_values_init(saved_features, false);
+#else
+  // Local display values use the firmware specification, without registration.
+  doc_features = buildFeatures();
+  saved_features = doc_features.as<JsonArray>();
+  ha::feature_values_init(saved_features, false);
+  alarms_enable();
+  Serial.println("setup - online features disabled; running locally for testing purposes");
+#endif
 
   // 8. init sensors
   init_sensors();
@@ -245,6 +289,7 @@ void setup() {
 }
 
 void loop() {
+#if ONLINE_FEATURES_ENABLED
   // if 'saved_device_uuid' is not defined, it's an unregistered device
   if (strlen(saved_device_uuid) == 0) {
     Serial.println("loop - saved_device_uuid NOT FOUND, cannot continue...");
@@ -278,7 +323,7 @@ void loop() {
 
   // Defense in depth: mqtt_client.loop() returns false if the connection is
   // broken (e.g. broker restarted). For sensors, publish failure already
-  // triggers disconnect(), but that only fires at the next alarm tick (30-45 s).
+  // triggers disconnect() when a publication is attempted.
   // Checking here catches stale connections via PINGREQ timeout (~15 s)
   // without waiting for the next publish.
   if (!mqtt_client.loop()) {
@@ -287,6 +332,8 @@ void loop() {
     ha::display_set_connectivity_status(ha::wifi_get_status() == WL_CONNECTED, false);
     ha::display_update();
   }
+
+#endif
 
   ha::display_update();
   Alarm.delay(100);

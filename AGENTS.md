@@ -1,5 +1,9 @@
 # AGENTS.md
 
+Use ASCII hyphen-minus (U+002D, `-`) for minus signs in project files. Replace Unicode minus signs (U+2212) with ASCII hyphen-minus when editing.
+
+Firmware may provide an optional `displayName` in each registration feature object. Use 2-20 ASCII letters or digits; admission defaults an omitted label to the feature's `name`. Keep using the canonical `name` for MQTT and feature logic. See `buildFeatures()` in `lux-temp-hum/lux-temp-hum.ino` for an example.
+
 This file provides guidance to AI agents when working with code in this repository.
 
 ## Project Overview
@@ -167,8 +171,6 @@ Each firmware provides separate test executables per module (`test_storage`, `te
 ```cpp
 #define SECRET_SSID "..."       // WiFi SSID
 #define SECRET_PASS "..."       // WiFi password
-#define MANUFACTURER "..."      // used in registration payload + validated on MQTT command receipt
-#define MODEL "..."             // used in registration payload + validated on MQTT command receipt
 #define API_TOKEN "..."         // sent in both registration and MQTT publish payloads
 #define SSL true                // toggles TLS for HTTP and MQTT; adjust SERVER_PORT / MQTT_PORT accordingly
 #define SERVER_DOMAIN "..."     // admission service hostname
@@ -180,6 +182,11 @@ Each firmware provides separate test executables per module (`test_storage`, `te
 #define MQTT_USERNAME "..."
 #define MQTT_PASSWORD "..."
 ```
+
+Each Arduino firmware defines `MANUFACTURER` and `MODEL` in `config.h` for
+device registration. Controller firmware also uses `MODEL` to validate MQTT
+commands. When migrating an existing `secrets.h`, move both definitions to
+`config.h` and preserve the registered values.
 
 Thermostat settings in `config.h`:
 
@@ -319,13 +326,13 @@ GitHub Actions workflow (`.github/workflows/run-build.yml`) builds all active fi
 
 **lux-temp-hum**: Reads temperature/humidity from a Sensirion SHT45-AD1B-R2 and ambient light from a TSL2591. Uses two alarms for sensor polling. Both sensors share the I2C SDA/SCL pins from `config.h`; the SHT45 address is 0x44. Driver and paired-read tests are in `temp_hum_sensor.cpp` and `tests/test_temp_hum_sensor.cpp`.
 
-**pm**: Uses only `Sensirion I2C SEN65` 1.1.0 for physical measurements at 0x6B, SDA4/SCL5 by default, 100 kHz. Read all eight fields together every second after MQTT connects; skip each nonfinite field and discard all fields on read error. Features: `pm1`, `pm25`, `pm4`, `pm10`, `temperature`, `humidity`, `vocIndex`, `noxIndex`, plus common heartbeat. Registration uses SEN6x v1.0 output ranges (PM 0–6000, temperature −40–80, RH 0–100, indices 1–500), not the narrower PM precision range. Initialization failures require reboot. Finite values are not a calibration/readiness guarantee; keep the README timing distinctions.
+**pm**: Uses only `Sensirion I2C SEN65` 1.1.0 for physical measurements at 0x6B, SDA4/SCL5 by default, 100 kHz. Read all eight fields together every 30 seconds after MQTT connects; skip each nonfinite field and discard all fields on read error. Features: `pm1`, `pm25`, `pm4`, `pm10`, `temperature`, `humidity`, `vocIndex`, `noxIndex`, plus common heartbeat. Registration uses SEN6x v1.0 output ranges (PM 0–6000, temperature -40–80, RH 0–100, indices 1–500), not the narrower PM precision range. Initialization failures require reboot. Finite values are not a calibration/readiness guarantee; keep the README timing distinctions.
 
 **airquality-airpressure**: SCD43 CO2 at 0x62 and BME688 on the shared I2C bus. Bosch `bsec2` 1.10.2610 owns the BME688, including its heater, at 0x76/0x77. `barometer_update()` runs every loop; cached samples older than 10 seconds are rejected. Publishes pressure, derived altitude, `iaq` (0–500), `voc` (BSEC breath VOC equivalent ppm), and `eco2` (estimated ppm, distinct from real `co2`). Gas outputs with accuracy 0 are skipped. Do not run a second BME688 driver alongside BSEC2. See its README.
 
 **motion**: HLK-LD2410C OUT is polled every second and publishes on transitions. UART startup uses 256000 baud. `MOTION_UART_TX` is passed as the actual ESP32 RX argument (GPIO6), and `MOTION_UART_RX` as TX (GPIO7); document the effective wiring, not just the macro names. Configuration emphasizes moving targets (stationary gate 0/thresholds 100). Do not promise stationary occupancy, a fixed warmup, or a reliable 30-second alarm suppression window from the current code.
 
-**ph**: ADS1115 at 0x48 reads differential AIN0–AIN1 (PH_BUF minus VBIAS), GAIN_FOUR, 16 SPS. GPIO17 calibrates with a debounced three-second hold/tap state machine. Preserve the `ph-meter` / `cal` version-1 record, slope validation, 20-sample 1 mV stability checks, explicit save confirmation, and rejection of saturated/stale samples. Calibration UI uses the shared HomeAnthillDisplay four-line overlay API. Network modules retain the ordinary sensor architecture; blocking connection attempts can pause local sampling.
+**ph**: ADS1115 at 0x48 reads differential AIN0–AIN1 (PH_BUF minus VBIAS), GAIN_FOUR, 16 SPS. GPIO17 calibrates with a debounced three-second hold/tap state machine. Preserve the `ph-meter` / `cal` version-1 record, slope validation, 20-sample 1 mV stability checks, explicit save confirmation, and rejection of saturated/stale samples. Calibration UI uses the shared HomeAnthillDisplay four-line overlay API. With `ONLINE_FEATURES_ENABLED=true` (default), network modules retain the ordinary sensor architecture; blocking connection attempts can pause local sampling. Set it to `false` in `ph/config.h` for local sampling, calibration, and display without WiFi, registration, MQTT, or online heartbeats. Local mode initializes the feature cache from `buildFeatures()` and enables only the pH alarm without requiring a registered identity.
 
 **ac-beko** / **ac-lg**: IR remote controllers without environmental sensing or appliance acknowledgment. GPIO4 drives a suitable external emitter driver. COOLIX supports setpoint 17–30 °C; LG supports 16–30 °C and selects remote AKB74955603. List feature values are protocol constants, not continuous ranges. When modifying IR codes, test against the real AC unit. IR LED power and frequency are hardware-dependent; there is no universal appliance settling time.
 
@@ -336,7 +343,7 @@ GitHub Actions workflow (`.github/workflows/run-build.yml`) builds all active fi
 - Persists controller state (`setpoint`, `tolerance`) in `storage.cpp` via `storage_get_feature_values()` / `storage_set_feature_values()` with `"featureValues"` key
 - Alarm runs continuously (not disabled on WiFi loss) to maintain local temperature control
 - Current configuration defaults: `OPERATING_MODE=0`, FAN cooldown 240 seconds, rise checks 0/0 (disabled), accepted-reading timeout 15 seconds; NVS defaults are setpoint 25 °C and tolerance 5 °C
-- Temperature filtering timestamps only accepted finite readings, including unchanged readings. Cached fallbacks do not refresh the timestamp. `TEMP_MAX_ACCEPTED_AGE_SECONDS` defaults to 15 and must be positive. No accepted startup measurement or age reaching the timeout latches a separate `sensor_fault` until reboot: HEAT OFF in heating; COLD/PUMP OFF in cooling, with FAN cooldown serviced independently in `loop()` (zero delay means immediate OFF). No flat-temperature shutdown is applied. The Adafruit driver still does not prove I2C success/new conversions; do not describe this as complete sensor-failure protection. Temperature registration −40–200 / 0.01 still has TODO markers and is not a verified sensor/probe specification
+- Temperature filtering timestamps only accepted finite readings, including unchanged readings. Cached fallbacks do not refresh the timestamp. `TEMP_MAX_ACCEPTED_AGE_SECONDS` defaults to 15 and must be positive. No accepted startup measurement or age reaching the timeout latches a separate `sensor_fault` until reboot: HEAT OFF in heating; COLD/PUMP OFF in cooling, with FAN cooldown serviced independently in `loop()` (zero delay means immediate OFF). No flat-temperature shutdown is applied. The Adafruit driver still does not prove I2C success/new conversions; do not describe this as complete sensor-failure protection. Temperature registration -40–200 / 0.01 still has TODO markers and is not a verified sensor/probe specification
 
 ## Adding a New Firmware
 
@@ -400,7 +407,7 @@ Document existing metadata discrepancies explicitly; do not silently change
 firmware contracts while editing documentation. Read the actual driver and
 configuration before copying timing or pin claims from another project.
 
-**thermocouple-mcp9601**: Basic sensor firmware, temperature every 5 seconds and online every 60 seconds. Also registers `temperatureStatus` as a separate integer sensor (0–5, step 1, unit `-`) and publishes it every 5 seconds through normal sensor telemetry. Nonzero status changes and nonzero status on MQTT reconnection send signed `temperatureStatus` alarms using the status feature UUID; recovery to 0 is telemetry only. Fixed type K, −200–1372 °C conversion range, 0.0625 °C digital step. Rejects OC/SC status and invalid readings; requires the MCP9601 bias network for probe diagnostics. Adafruit does not expose checked I2C reads. Keep thermostat on MCP9600 and its simulator unchanged.
+**thermocouple-mcp9601**: Basic sensor firmware, temperature every 5 seconds and online every 60 seconds. Also registers `temperatureStatus` as a separate integer sensor (0–5, step 1, unit `-`) and publishes it every 5 seconds through normal sensor telemetry. Nonzero status changes and nonzero status on MQTT reconnection send signed `temperatureStatus` alarms using the status feature UUID; recovery to 0 is telemetry only. Fixed type K, -200–1372 °C conversion range, 0.0625 °C digital step. Rejects OC/SC status and invalid readings; requires the MCP9601 bias network for probe diagnostics. Adafruit does not expose checked I2C reads. Keep thermostat on MCP9600 and its simulator unchanged.
 
 MQTT topic names use lowercase kebab-case. Map `temperature-status` to registered/signed feature `temperatureStatus` at the MQTT boundary; preserve its spelling in AMQP, MongoDB and HMAC input.
 

@@ -21,7 +21,8 @@ void sen65_init_sensor() {
   Wire.beginTransmission(SEN65_I2C_ADDR_6B);
   const uint8_t bus_error = Wire.endTransmission();
   if (bus_error != 0) {
-    Serial.printf("sen65_init_sensor - sensor not found at 0x6B: %u\n", bus_error);
+    Serial.printf("sen65_init_sensor - sensor not found at 0x6B on SDA GPIO%d / SCL GPIO%d (I2C error %u)\n",
+                  I2C_SDA, I2C_SCL, bus_error);
     return;
   }
   sen65.begin(Wire, SEN65_I2C_ADDR_6B);
@@ -41,11 +42,13 @@ void sen65_init_sensor() {
     return;
   }
   sensor_started = true;
+  Serial.println("sen65_init_sensor - continuous measurement started");
 }
 
 Sen65Reading sen65_read() {
   Sen65Reading reading{NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN};
   if (!sensor_started) {
+    Serial.println("sen65_read - continuous measurement did not start; check the sen65_init_sensor boot log");
     return reading;
   }
   const int16_t error = sen65.readMeasuredValues(

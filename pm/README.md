@@ -1,8 +1,19 @@
 # pm — Sensirion SEN65-SIN-T
 
-Reads all eight SEN65 measurements together every second and publishes finite
+Reads all eight SEN65 measurements together every 30 seconds and publishes finite
 fields while MQTT is connected. Read errors discard the sample; individual
 unavailable fields are skipped.
+
+## Local operation
+
+`ONLINE_FEATURES_ENABLED` defaults to `true` in `config.h`. Set it to `false`
+and rebuild to skip WiFi, registration, MQTT, online heartbeats, and reading
+stored device UUID/features. Local display values use `buildFeatures()` instead
+of registration data.
+
+`secrets.h` and the external build dependencies are still required. Placeholder
+credentials from `secrets-template` are sufficient for local mode.
+
 
 ## Hardware and connections
 
@@ -36,7 +47,7 @@ measurement accuracy.
 | `pm25` | 0–6000 µg/m³ | 0.1 µg/m³ |
 | `pm4` | 0–6000 µg/m³ | 0.1 µg/m³ |
 | `pm10` | 0–6000 µg/m³ | 0.1 µg/m³ |
-| `temperature` | −40–80 °C | 0.005 °C |
+| `temperature` | -40–80 °C | 0.005 °C |
 | `humidity` | 0–100 %RH | 0.01 %RH |
 | `vocIndex` | 1–500 | 0.1 |
 | `noxIndex` | 1–500 | 0.1 |
@@ -87,7 +98,8 @@ Prepare credentials if missing:
 
 ```sh
 cp secrets-template pm/secrets.h
-# Edit pm/secrets.h: WiFi, MODEL, admission and MQTT settings.
+# Edit pm/secrets.h: WiFi, admission and MQTT settings.
+# Set MANUFACTURER and MODEL in pm/config.h.
 arduino-cli compile --libraries ./libraries --fqbn esp32:esp32:esp32s3 ./pm/pm.ino
 ```
 

@@ -4,6 +4,7 @@
 
 ### Features
 
+- Allow optional per-feature display names in registration JSON and include commented examples for registered features other than the online heartbeat.
 - Added `water-level` digital threshold firmware with GPIO17, configurable polarity, boolean water/online features, and host-test/build integration. `water-level` firmware publishes signed `level` alarms on transitions to the reached state, using the same MQTT alarm publisher as motion; repeated reached readings do not emit duplicate alarms.
 - Remove `airquality-motion`.
 - Rename `co2-airpressure` to `airquality-airpressure` and use Bosch BSEC2 for numeric `iaq`, `voc`, and `eco2`, keeping measured `co2`, pressure, and altitude.

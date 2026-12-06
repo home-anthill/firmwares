@@ -65,22 +65,22 @@ labels and presentation policies stay local. Arduino IDE users must link both
 local libraries into the sketchbook. Display build dependencies are required even
 with `OLED_DISPLAY=false`; that setting disables display hardware operations.
 
-## GPIO configuration
+## Firmware configuration
 
-Each Arduino firmware includes its own project-specific `config.h` for GPIO
-assignments and firmware options. Edit this existing file directly; config
-templates are no longer used. Credentials, device identity, and server connection
-settings belong in a separate, gitignored `secrets.h`.
+Each Arduino firmware includes its own `config.h` for device identity, GPIO
+assignments, and firmware options. Credentials and server connection settings
+belong in a separate, gitignored `secrets.h`.
 
 ```bash
 # From the repository root; replace <firmware-folder> with the project name.
 cp secrets-template <firmware-folder>/secrets.h
 ```
 
-Edit credentials and identity (including `MODEL`) in `secrets.h`, and pins,
-OLED options, and device settings in `config.h` before building and flashing.
-The single `secrets-template` is shared by all Arduino firmwares; each
-`config.h` contains only that project's hardware settings.
+Edit credentials and connection settings in `secrets.h`. Set `MANUFACTURER`,
+`MODEL`, pins, OLED options, and other device settings in the firmware's
+`config.h` before building and flashing. When migrating an existing
+`secrets.h`, move both identity definitions to `config.h` and keep their
+registered values. All Arduino firmwares share the same `secrets-template`.
 
 
 ## :open_book: Documentation :open_book:

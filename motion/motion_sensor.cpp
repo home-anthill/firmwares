@@ -29,19 +29,16 @@ void motion_init_sensor() {
   );
 
   if (!radar.begin(RadarSerial)) {
-    Serial.println("LD2410 non trovato");
+    Serial.println("motion_init_sensor - error LD2410 not found");
   }
 
-  Serial.println("Sensore trovato.");
+  Serial.println("motion_init_sensor - LD2410 found");
 
   if (radar.requestCurrentConfiguration()) {
-
-    Serial.println("\n--- CONFIGURAZIONE ---");
-
-    Serial.print("Max moving gate: ");
+    Serial.println("\n--- CONFIGURATION ---");
+    Serial.print("max moving gate: ");
     Serial.println(radar.max_moving_gate); // 8
-
-    Serial.print("Max stationary gate: ");
+    Serial.print("max stationary gate: ");
     Serial.println(radar.max_stationary_gate); // 8
 
     for (int gate = 0; gate <= radar.max_gate; gate++) {
@@ -69,7 +66,7 @@ void motion_init_sensor() {
   // Presence limited to minimum = 0
   // Timeout 2 s
   if (!radar.setMaxValues(8, 0, 2)) {
-      Serial.println("ERRORE setMaxValues");
+      Serial.println("motion_init_sensor - error setMaxValues");
       return;
   }
 
@@ -99,7 +96,7 @@ void motion_init_sensor() {
   radar.setGateSensitivityThreshold(7, 20, 100);
   radar.setGateSensitivityThreshold(8, 15, 100);
 
-  Serial.println("Configurazione completata.");
+  Serial.println("motion_init_sensor - configuration completed");
 
   pinMode(MOTION_PIN, INPUT);
 
@@ -110,7 +107,7 @@ int motion_get_value() {
   Serial.println("motion_get_value - called");
 
   if (radar.movingTargetDetected()) {
-    Serial.println("MOVIMENTO");
+    Serial.println("motion_get_value - MOVEMENT detected");
   }
 
   int state = digitalRead(MOTION_PIN);
@@ -120,7 +117,7 @@ int motion_get_value() {
     unsigned long now = millis();
 
     if (now - lastNotification > notificationCooldown) {
-      Serial.println("Invio notifica movimento");
+      Serial.println("motion_get_value - movement notification");
       lastNotification = now;
       return state;
     }

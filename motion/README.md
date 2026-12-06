@@ -3,6 +3,17 @@
 Polls the radar OUT pin every second, publishes state changes, and sends a
 motion alarm on transitions to detection. UART configures the radar at startup.
 
+## Local operation
+
+`ONLINE_FEATURES_ENABLED` defaults to `true` in `config.h`. Set it to `false`
+and rebuild to skip WiFi, registration, MQTT, online heartbeats, and reading
+stored device UUID/features. Local display values use `buildFeatures()` instead
+of registration data.
+
+`secrets.h` and the external build dependencies are still required. Placeholder
+credentials from `secrets-template` are sufficient for local mode.
+
+
 ## Hardware and connections
 
 Use an ESP32 and an HLK-LD2410C.
@@ -71,7 +82,8 @@ Prepare credentials if missing:
 
 ```sh
 cp secrets-template motion/secrets.h
-# Edit motion/secrets.h: WiFi, MODEL, admission and MQTT settings.
+# Edit motion/secrets.h: WiFi, admission and MQTT settings.
+# Set MANUFACTURER and MODEL in motion/config.h.
 arduino-cli compile --libraries ./libraries --fqbn esp32:esp32:esp32s3 ./motion/motion.ino
 ```
 

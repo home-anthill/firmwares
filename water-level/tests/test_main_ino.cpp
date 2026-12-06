@@ -257,6 +257,9 @@ protected:
   void addFeature(const char* name, const char* uuid) {
     JsonObject f = saved_features.add<JsonObject>();
     f["name"] = name;
+    if (strcmp(name, "level") == 0) {
+      f["channel"] = "waterLevel";
+    }
     f["uuid"] = uuid;
   }
 };

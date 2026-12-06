@@ -227,11 +227,11 @@ TEST_F(TemperaturePublishTest, RegistersTemperatureStatusAndOnline) {
   EXPECT_STREQ(saved_features[1]["name"].as<const char*>(), "temperatureStatus");
   EXPECT_STREQ(saved_features[1]["spec"]["format"].as<const char*>(), "int");
   EXPECT_EQ(saved_features[1]["spec"]["min"].as<int>(), 0);
-  EXPECT_EQ(saved_features[1]["spec"]["max"].as<int>(), 5);
+  EXPECT_EQ(saved_features[1]["spec"]["max"].as<int>(), 7);
   EXPECT_EQ(saved_features[1]["spec"]["step"].as<int>(), 1);
   EXPECT_STREQ(saved_features[2]["name"].as<const char*>(), "online");
-  EXPECT_FLOAT_EQ(saved_features[0]["spec"]["min"].as<float>(), -200);
-  EXPECT_FLOAT_EQ(saved_features[0]["spec"]["max"].as<float>(), 1372);
+  EXPECT_FLOAT_EQ(saved_features[0]["spec"]["min"].as<float>(), THERMOCOUPLE_MIN_C);
+  EXPECT_FLOAT_EQ(saved_features[0]["spec"]["max"].as<float>(), THERMOCOUPLE_MAX_C);
 }
 TEST_F(TemperaturePublishTest, PublishesTemperatureWithoutRepeatingHealthyStatus) {
   read_and_send_temperature();

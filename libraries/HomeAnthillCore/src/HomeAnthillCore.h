@@ -2,6 +2,7 @@
 
 #include "anthill/storage.h"
 #include "anthill/feature_values.h"
+#include "anthill/feature_channel.h"
 #include "anthill/wifi.h"
 #include "anthill/mqtt.h"
 #include "anthill/signing.h"

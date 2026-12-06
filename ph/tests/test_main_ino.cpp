@@ -182,6 +182,7 @@ void storage_get_features(JsonArray features) {
   if (g_have_stored_features) {
     JsonObject ph = features.add<JsonObject>();
     ph["name"] = "ph";
+    ph["channel"] = "phProbe";
     ph["type"] = "sensor";
     ph["unit"] = "pH";
     ph["uuid"] = "ph-feature";
@@ -274,6 +275,9 @@ protected:
   void addFeature(const char* name, const char* uuid) {
     JsonObject f = saved_features.add<JsonObject>();
     f["name"] = name;
+    if (strcmp(name, "ph") == 0) {
+      f["channel"] = "phProbe";
+    }
     f["uuid"] = uuid;
   }
 };

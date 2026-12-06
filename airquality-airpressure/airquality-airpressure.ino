@@ -52,6 +52,13 @@ AlarmID_t alarm_online;
 
 // device_uuid global variable
 char saved_device_uuid[37];
+// feature channels
+constexpr char CHANNEL_SCD43CO2[] = "scd43Co2";
+constexpr char CHANNEL_BME688PRESSURE[] = "bme688Pressure";
+constexpr char CHANNEL_BME688ALTITUDE[] = "bme688Altitude";
+constexpr char CHANNEL_BME688IAQ[] = "bme688Iaq";
+constexpr char CHANNEL_BME688VOC[] = "bme688Voc";
+constexpr char CHANNEL_BME688ECO2[] = "bme688Eco2";
 // features array global variable
 JsonDocument doc_features;
 JsonArray saved_features = doc_features.to<JsonArray>();
@@ -84,7 +91,7 @@ void read_and_send_barometer_value() {
     feature_values_set(feature_name, altitude);
 #if ONLINE_FEATURES_ENABLED
     char altitude_feature_uuid[37];
-    if (get_feature_uuid_by_name(altitude_feature_uuid, sizeof(altitude_feature_uuid), feature_name)) {
+    if (ha::get_feature_uuid_by_channel(saved_features, feature_name, CHANNEL_BME688ALTITUDE, altitude_feature_uuid, sizeof(altitude_feature_uuid))) {
       ha::mqtt_notify_value(saved_device_uuid, altitude_feature_uuid, feature_name, altitude, mqtt_config);
     } else {
       Serial.println("read_and_send_barometer_value - feature uuid not found for altitude");
@@ -95,7 +102,7 @@ void read_and_send_barometer_value() {
     feature_values_set("iaq", reading.iaq);
 #if ONLINE_FEATURES_ENABLED
     char feature_uuid[37];
-    if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), "iaq")) {
+    if (ha::get_feature_uuid_by_channel(saved_features, "iaq", CHANNEL_BME688IAQ, feature_uuid, sizeof(feature_uuid))) {
       ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "iaq", reading.iaq, mqtt_config);
     } else {
       Serial.println("read_and_send_barometer_value - feature uuid not found for iaq");
@@ -106,7 +113,7 @@ void read_and_send_barometer_value() {
     feature_values_set("voc", reading.voc);
 #if ONLINE_FEATURES_ENABLED
     char feature_uuid[37];
-    if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), "voc")) {
+    if (ha::get_feature_uuid_by_channel(saved_features, "voc", CHANNEL_BME688VOC, feature_uuid, sizeof(feature_uuid))) {
       ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "voc", reading.voc, mqtt_config);
     } else {
       Serial.println("read_and_send_barometer_value - feature uuid not found for voc");
@@ -117,7 +124,7 @@ void read_and_send_barometer_value() {
     feature_values_set("eco2", reading.eco2);
 #if ONLINE_FEATURES_ENABLED
     char feature_uuid[37];
-    if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), "eco2")) {
+    if (ha::get_feature_uuid_by_channel(saved_features, "eco2", CHANNEL_BME688ECO2, feature_uuid, sizeof(feature_uuid))) {
       ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "eco2", reading.eco2, mqtt_config);
     } else {
       Serial.println("read_and_send_barometer_value - feature uuid not found for eco2");
@@ -131,7 +138,7 @@ void read_and_send_barometer_value() {
     feature_values_set(feature_name, airpressure);
 #if ONLINE_FEATURES_ENABLED
     char airpressure_feature_uuid[37];
-    if (get_feature_uuid_by_name(airpressure_feature_uuid, sizeof(airpressure_feature_uuid), feature_name)) {
+    if (ha::get_feature_uuid_by_channel(saved_features, feature_name, CHANNEL_BME688PRESSURE, airpressure_feature_uuid, sizeof(airpressure_feature_uuid))) {
       ha::mqtt_notify_value(saved_device_uuid, airpressure_feature_uuid, feature_name, airpressure,
                                  mqtt_config);
     } else {
@@ -149,7 +156,7 @@ void read_and_send_co2_value() {
   feature_values_set("co2", value);
 #if ONLINE_FEATURES_ENABLED
   char feature_uuid[37];
-  if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), "co2")) {
+  if (ha::get_feature_uuid_by_channel(saved_features, "co2", CHANNEL_SCD43CO2, feature_uuid, sizeof(feature_uuid))) {
     ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "co2", value, mqtt_config);
   } else {
     Serial.println("read_and_send_co2_value - feature uuid not found for co2");
@@ -223,6 +230,7 @@ JsonDocument buildFeatures() {
   co2["type"] = "sensor";
   co2["name"] = "co2";
   // co2["displayName"] = "co2";
+  co2["channel"] = CHANNEL_SCD43CO2;
   co2["enable"] = true;
   co2["order"] = 1;
   co2["unit"] = "ppm";
@@ -236,6 +244,7 @@ JsonDocument buildFeatures() {
   airpressure["type"] = "sensor";
   airpressure["name"] = "airpressure";
   // airpressure["displayName"] = "airpressure";
+  airpressure["channel"] = CHANNEL_BME688PRESSURE;
   airpressure["enable"] = true;
   airpressure["order"] = 2;
   airpressure["unit"] = "hPa";
@@ -249,6 +258,7 @@ JsonDocument buildFeatures() {
   altitude["type"] = "sensor";
   altitude["name"] = "altitude";
   // altitude["displayName"] = "altitude";
+  altitude["channel"] = CHANNEL_BME688ALTITUDE;
   altitude["enable"] = true;
   altitude["order"] = 3;
   altitude["unit"] = "m";
@@ -262,6 +272,7 @@ JsonDocument buildFeatures() {
   iaq["type"] = "sensor";
   iaq["name"] = "iaq";
   // iaq["displayName"] = "iaq";
+  iaq["channel"] = CHANNEL_BME688IAQ;
   iaq["enable"] = true;
   iaq["order"] = 4;
   iaq["unit"] = "IAQ";
@@ -275,6 +286,7 @@ JsonDocument buildFeatures() {
   voc["type"] = "sensor";
   voc["name"] = "voc";
   // voc["displayName"] = "voc";
+  voc["channel"] = CHANNEL_BME688VOC;
   voc["enable"] = true;
   voc["order"] = 5;
   voc["unit"] = "ppm";
@@ -288,6 +300,7 @@ JsonDocument buildFeatures() {
   eco2["type"] = "sensor";
   eco2["name"] = "eco2";
   // eco2["displayName"] = "eco2";
+  eco2["channel"] = CHANNEL_BME688ECO2;
   eco2["enable"] = true;
   eco2["order"] = 6;
   eco2["unit"] = "ppm";

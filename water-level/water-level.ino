@@ -54,6 +54,8 @@ bool last_published_water_level = false;
 
 // device_uuid global variable
 char saved_device_uuid[37];
+// feature channels
+constexpr char CHANNEL_WATER_LEVEL[] = "waterLevel";
 // features array global variable
 JsonDocument doc_features;
 JsonArray saved_features = doc_features.to<JsonArray>();
@@ -90,7 +92,7 @@ void read_and_send_water_level_value() {
     return;
   }
   char feature_uuid[37];
-  if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), "level")) {
+  if (ha::get_feature_uuid_by_channel(saved_features, "level", CHANNEL_WATER_LEVEL, feature_uuid, sizeof(feature_uuid))) {
     if (publish_level) {
       ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "level", above_threshold, mqtt_config, true);
       if (mqtt_client.connected()) {
@@ -168,6 +170,7 @@ JsonDocument buildFeatures() {
   water_level["type"] = "sensor";
   water_level["name"] = "level";
   // water_level["displayName"] = "level";
+  water_level["channel"] = CHANNEL_WATER_LEVEL;
   water_level["enable"] = true;
   water_level["order"] = 1;
   water_level["unit"] = "-";

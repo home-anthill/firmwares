@@ -221,6 +221,15 @@ protected:
   void addFeature(const char* name, const char* uuid) {
     JsonObject f = saved_features.add<JsonObject>();
     f["name"] = name;
+    if (strcmp(name, "light") == 0) {
+      f["channel"] = "tsl2591Light";
+    }
+    if (strcmp(name, "humidity") == 0) {
+      f["channel"] = "sht45Humidity";
+    }
+    if (strcmp(name, "temperature") == 0) {
+      f["channel"] = "sht45Temperature";
+    }
     f["uuid"] = uuid;
   }
 };
@@ -228,6 +237,28 @@ protected:
 // =============================================================================
 // get_feature_uuid_by_name
 // =============================================================================
+
+TEST_F(MainInoTest, ResolvesRepeatedTemperatureFeaturesByChannel) {
+  JsonDocument doc;
+  ASSERT_FALSE(deserializeJson(doc, R"([
+    {"name":"temperature","channel":"otherTemperature","uuid":"other-uuid"},
+    {"name":"temperature","channel":"sht45Temperature","uuid":"ambient-uuid"}
+  ])"));
+  JsonArray features = doc.as<JsonArray>();
+  char uuid[37];
+  ASSERT_TRUE(ha::get_feature_uuid_by_channel(features, "temperature", "sht45Temperature", uuid, sizeof(uuid)));
+  EXPECT_STREQ(uuid, "ambient-uuid");
+  EXPECT_FALSE(ha::get_feature_uuid_by_channel(features, "temperature", "missing", uuid, sizeof(uuid)));
+
+  features[0]["channel"] = "sht45Temperature";
+  EXPECT_FALSE(ha::get_feature_uuid_by_channel(features, "temperature", "sht45Temperature", uuid, sizeof(uuid)));
+  features[0].as<JsonObject>().remove("channel");
+  features[1].as<JsonObject>().remove("channel");
+  EXPECT_FALSE(ha::get_feature_uuid_by_channel(features, "temperature", "sht45Temperature", uuid, sizeof(uuid)));
+  features.remove(0);
+  EXPECT_FALSE(ha::get_feature_uuid_by_channel(features, "temperature", "sht45Temperature", uuid, sizeof(uuid)));
+  EXPECT_STREQ(uuid, "");
+}
 
 TEST_F(MainInoTest, GetFeatureUuidByNameFindsMatchingFeature) {
   addFeature("temperature", "temp-uuid-0000-0000-000000000001");

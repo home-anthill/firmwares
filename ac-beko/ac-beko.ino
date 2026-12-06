@@ -52,6 +52,11 @@ AlarmID_t alarm_online;
 
 // device_uuid global variable
 char saved_device_uuid[37];
+// feature channels
+constexpr char CHANNEL_AC_POWER[] = "acPower";
+constexpr char CHANNEL_AC_SETPOINT[] = "acSetpoint";
+constexpr char CHANNEL_AC_MODE[] = "acMode";
+constexpr char CHANNEL_AC_FAN_SPEED[] = "acFanSpeed";
 // features array global variable
 JsonDocument doc_features;
 JsonArray saved_features = doc_features.to<JsonArray>();
@@ -152,6 +157,7 @@ JsonDocument buildFeatures() {
   on["type"] = "controller";
   on["name"] = "on";
   // on["displayName"] = "on";
+  on["channel"] = CHANNEL_AC_POWER;
   on["enable"] = true;
   on["order"] = 1;
   on["unit"] = "-";
@@ -162,6 +168,7 @@ JsonDocument buildFeatures() {
   setpoint["type"] = "controller";
   setpoint["name"] = "setpoint";
   // setpoint["displayName"] = "setpoint";
+  setpoint["channel"] = CHANNEL_AC_SETPOINT;
   setpoint["enable"] = true;
   setpoint["order"] = 2;
   setpoint["unit"] = "°C";
@@ -175,6 +182,7 @@ JsonDocument buildFeatures() {
   mode["type"] = "controller";
   mode["name"] = "mode";
   // mode["displayName"] = "mode";
+  mode["channel"] = CHANNEL_AC_MODE;
   mode["enable"] = true;
   mode["order"] = 3;
   mode["unit"] = "-";
@@ -201,6 +209,7 @@ JsonDocument buildFeatures() {
   fanSpeed["type"] = "controller";
   fanSpeed["name"] = "fanSpeed";
   // fanSpeed["displayName"] = "fanSpeed";
+  fanSpeed["channel"] = CHANNEL_AC_FAN_SPEED;
   fanSpeed["enable"] = true;
   fanSpeed["order"] = 4;
   fanSpeed["unit"] = "-";

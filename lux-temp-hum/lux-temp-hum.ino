@@ -47,6 +47,10 @@ AlarmID_t alarm_online;
 
 // device_uuid global variable
 char saved_device_uuid[37];
+// feature channels
+constexpr char CHANNEL_SHT45TEMPERATURE[] = "sht45Temperature";
+constexpr char CHANNEL_SHT45HUMIDITY[] = "sht45Humidity";
+constexpr char CHANNEL_TSL2591_LIGHT[] = "tsl2591Light";
 // features array global variable
 JsonDocument doc_features;
 JsonArray saved_features = doc_features.to<JsonArray>();
@@ -82,7 +86,8 @@ void read_and_send_sht45_value() {
       feature_values_set(feature_name, temp);
 #if ONLINE_FEATURES_ENABLED
       char temp_feature_uuid[37];
-      if (get_feature_uuid_by_name(temp_feature_uuid, sizeof(temp_feature_uuid), feature_name)) {
+      if (ha::get_feature_uuid_by_channel(saved_features, feature_name, CHANNEL_SHT45TEMPERATURE,
+                                         temp_feature_uuid, sizeof(temp_feature_uuid))) {
         ha::mqtt_notify_value(saved_device_uuid, temp_feature_uuid, feature_name, temp, mqtt_config);
       } else {
         Serial.println("read_and_send_sht45_value - feature uuid not found for temperature");
@@ -98,7 +103,7 @@ void read_and_send_sht45_value() {
       feature_values_set(feature_name, hum);
 #if ONLINE_FEATURES_ENABLED
       char hum_feature_uuid[37];
-      if (get_feature_uuid_by_name(hum_feature_uuid, sizeof(hum_feature_uuid), feature_name)) {
+      if (ha::get_feature_uuid_by_channel(saved_features, feature_name, CHANNEL_SHT45HUMIDITY, hum_feature_uuid, sizeof(hum_feature_uuid))) {
         ha::mqtt_notify_value(saved_device_uuid, hum_feature_uuid, feature_name, hum, mqtt_config);
       } else {
         Serial.println("read_and_send_sht45_value - feature uuid not found for humidity");
@@ -114,7 +119,7 @@ void read_and_send_light_value() {
   feature_values_set(feature_name, value);
 #if ONLINE_FEATURES_ENABLED
   char light_feature_uuid[37];
-  if (get_feature_uuid_by_name(light_feature_uuid, sizeof(light_feature_uuid), feature_name)) {
+  if (ha::get_feature_uuid_by_channel(saved_features, feature_name, CHANNEL_TSL2591_LIGHT, light_feature_uuid, sizeof(light_feature_uuid))) {
     ha::mqtt_notify_value(saved_device_uuid, light_feature_uuid, feature_name, value, mqtt_config);
   } else {
     Serial.println("read_and_send_light_value - feature uuid not found for light");
@@ -188,6 +193,7 @@ JsonDocument buildFeatures() {
   temperature["type"] = "sensor";
   temperature["name"] = "temperature";
   // temperature["displayName"] = "temperature";
+  temperature["channel"] = CHANNEL_SHT45TEMPERATURE;
   temperature["enable"] = true;
   temperature["order"] = 1;
   temperature["unit"] = "°C";
@@ -201,6 +207,7 @@ JsonDocument buildFeatures() {
   humidity["type"] = "sensor";
   humidity["name"] = "humidity";
   // humidity["displayName"] = "humidity";
+  humidity["channel"] = CHANNEL_SHT45HUMIDITY;
   humidity["enable"] = true;
   humidity["order"] = 2;
   humidity["unit"] = "%";
@@ -214,6 +221,7 @@ JsonDocument buildFeatures() {
   light["type"] = "sensor";
   light["name"] = "light";
   // light["displayName"] = "light";
+  light["channel"] = CHANNEL_TSL2591_LIGHT;
   light["enable"] = true;
   light["order"] = 3;
   light["unit"] = "lux";

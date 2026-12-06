@@ -45,6 +45,9 @@ AlarmID_t alarm_online;
 
 // device_uuid global variable
 char saved_device_uuid[37];
+// feature channels
+constexpr char CHANNEL_MCP9601_TEMPERATURE[] = "mcp9601Temperature";
+constexpr char CHANNEL_MCP9601_STATUS[] = "mcp9601Status";
 // features array global variable
 JsonDocument doc_features;
 JsonArray saved_features = doc_features.to<JsonArray>();
@@ -67,7 +70,6 @@ bool get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* nam
   return false;
 }
 
-static constexpr unsigned long TEMPERATURE_FAULT_CONFIRM_MS = 30000;
 static bool temperature_fault_timing = false;
 static unsigned long temperature_fault_started_at = 0;
 static TempSensorError previous_temperature_error = TEMP_SENSOR_OK;
@@ -96,10 +98,12 @@ void read_and_send_temperature() {
     const char* description = "Unknown";
     switch (error) {
       case TEMP_SENSOR_INIT_ERROR: description = "Init err."; break;
-      case TEMP_SENSOR_OPEN_CIRCUIT: description = "Open circ."; break;
+      case TEMP_SENSOR_OPEN_CIRCUIT: description = "Open / range"; break;
       case TEMP_SENSOR_SHORT_CIRCUIT: description = "Short circ."; break;
       case TEMP_SENSOR_OPEN_AND_SHORT: description = "Open + Short"; break;
       case TEMP_SENSOR_INVALID_READING: break;
+      case TEMP_SENSOR_I2C_STATUS_ERROR: description = "I2C status"; break;
+      case TEMP_SENSOR_I2C_TEMPERATURE_ERROR: description = "I2C temperature"; break;
       case TEMP_SENSOR_OK: break;
     }
     char error_code[18];
@@ -110,15 +114,13 @@ void read_and_send_temperature() {
   Serial.printf("temperatureStatus: %d\n", static_cast<int>(error));
   feature_values_set("temperatureStatus", error);
   char status_feature_uuid[37];
-  if (get_feature_uuid_by_name(status_feature_uuid, sizeof(status_feature_uuid), "temperatureStatus")) {
+  if (ha::get_feature_uuid_by_channel(saved_features, "temperatureStatus", CHANNEL_MCP9601_STATUS, status_feature_uuid, sizeof(status_feature_uuid))) {
     if (status_changed) {
-      ha::mqtt_notify_value(saved_device_uuid, status_feature_uuid, "temperatureStatus", error,
-                            mqtt_config, false, "temperature-status");
+      ha::mqtt_notify_value(saved_device_uuid, status_feature_uuid, "temperatureStatus", error, mqtt_config, false, "temperature-status");
     }
     if ((temperature_status_pending || status_changed) && error != TEMP_SENSOR_OK && mqtt_client.connected()) {
       // in case of a new error send it via mqtt as alarm
-      ha::mqtt_notify_alarm(saved_device_uuid, status_feature_uuid, "temperatureStatus",
-                                 "temperature-status", error, mqtt_config);
+      ha::mqtt_notify_alarm(saved_device_uuid, status_feature_uuid, "temperatureStatus", "temperature-status", error, mqtt_config);
     }
   } else {
     Serial.println("temperatureStatus feature missing; re-register this device");
@@ -134,7 +136,7 @@ void read_and_send_temperature() {
   feature_values_set("temperature", value);
 #if ONLINE_FEATURES_ENABLED
   char feature_uuid[37];
-  if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), "temperature")) {
+  if (ha::get_feature_uuid_by_channel(saved_features, "temperature", CHANNEL_MCP9601_TEMPERATURE, feature_uuid, sizeof(feature_uuid))) {
     ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "temperature", value, mqtt_config);
   }
 #endif
@@ -202,24 +204,28 @@ JsonDocument buildFeatures() {
   JsonObject temperature = array.add<JsonObject>();
   temperature["type"] = "sensor";
   temperature["name"] = "temperature";
+  // temperature["displayName"] = "temperature";
+  temperature["channel"] = CHANNEL_MCP9601_TEMPERATURE;
   temperature["enable"] = true;
   temperature["order"] = 1;
   temperature["unit"] = "°C";
-  // Type-K conversion range and digital resolution from DS20005426.
+  // Use the same probe limits for registration and reading validation.
   temperature["spec"]["format"] = "float";
-  temperature["spec"]["min"] = -200;
-  temperature["spec"]["max"] = 1372;
+  temperature["spec"]["min"] = THERMOCOUPLE_MIN_C;
+  temperature["spec"]["max"] = THERMOCOUPLE_MAX_C;
   temperature["spec"]["step"] = 0.0625;
 
   JsonObject temperature_status = array.add<JsonObject>();
   temperature_status["type"] = "sensor";
   temperature_status["name"] = "temperatureStatus";
+  // temperature_status["displayName"] = "temperatureStatus";
+  temperature_status["channel"] = CHANNEL_MCP9601_STATUS;
   temperature_status["enable"] = true;
   temperature_status["order"] = 2;
   temperature_status["unit"] = "-";
   temperature_status["spec"]["format"] = "int";
   temperature_status["spec"]["min"] = 0;
-  temperature_status["spec"]["max"] = 5;
+  temperature_status["spec"]["max"] = 7;
   temperature_status["spec"]["step"] = 1;
 
   JsonObject online = array.add<JsonObject>();

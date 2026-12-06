@@ -245,6 +245,9 @@ protected:
   void addFeature(const char* name, const char* uuid) {
     JsonObject f = saved_features.add<JsonObject>();
     f["name"] = name;
+    if (strcmp(name, "motion") == 0) {
+      f["channel"] = "motionSensor";
+    }
     f["uuid"] = uuid;
   }
 };

@@ -15,7 +15,7 @@ struct FeatureValue {
 };
 
 namespace ha {
-void feature_values_init(JsonArray features, bool controller_defaults);
+  void feature_values_init(JsonArray features, bool controller_defaults);
 }
 void feature_values_clear();
 size_t feature_values_count();

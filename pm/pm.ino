@@ -45,6 +45,15 @@ AlarmID_t alarm_online;
 
 // device_uuid global variable
 char saved_device_uuid[37];
+// feature channels
+constexpr char CHANNEL_SEN65PM1[] = "sen65Pm1";
+constexpr char CHANNEL_SEN65PM25[] = "sen65Pm25";
+constexpr char CHANNEL_SEN65PM4[] = "sen65Pm4";
+constexpr char CHANNEL_SEN65PM10[] = "sen65Pm10";
+constexpr char CHANNEL_SEN65HUMIDITY[] = "sen65Humidity";
+constexpr char CHANNEL_SEN65TEMPERATURE[] = "sen65Temperature";
+constexpr char CHANNEL_SEN65VOC_INDEX[] = "sen65VocIndex";
+constexpr char CHANNEL_SEN65NOX_INDEX[] = "sen65NoxIndex";
 // features array global variable
 JsonDocument doc_features;
 JsonArray saved_features = doc_features.to<JsonArray>();
@@ -70,6 +79,8 @@ bool get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* nam
 void read_and_send_sen65_values() {
   const Sen65Reading reading = sen65_read();
   const char* names[] = {"pm1", "pm25", "pm4", "pm10", "humidity", "temperature", "vocIndex", "noxIndex"};
+  const char* channels[] = {CHANNEL_SEN65PM1, CHANNEL_SEN65PM25, CHANNEL_SEN65PM4, CHANNEL_SEN65PM10,
+                            CHANNEL_SEN65HUMIDITY, CHANNEL_SEN65TEMPERATURE, CHANNEL_SEN65VOC_INDEX, CHANNEL_SEN65NOX_INDEX};
   const char* topic_names[] = {"pm1", "pm25", "pm4", "pm10", "humidity", "temperature", "voc-index", "nox-index"};
   const float values[] = {reading.pm1, reading.pm25, reading.pm4, reading.pm10,
                           reading.humidity, reading.temperature, reading.voc_index, reading.nox_index};
@@ -81,7 +92,7 @@ void read_and_send_sen65_values() {
     feature_values_set(names[i], values[i]);
 #if ONLINE_FEATURES_ENABLED
     char feature_uuid[37];
-    if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), names[i])) {
+    if (ha::get_feature_uuid_by_channel(saved_features, names[i], channels[i], feature_uuid, sizeof(feature_uuid))) {
       ha::mqtt_notify_value(saved_device_uuid, feature_uuid, names[i], values[i],
                                  mqtt_config, false, topic_names[i]);
     } else {
@@ -154,6 +165,7 @@ JsonDocument buildFeatures() {
   pm1["type"] = "sensor";
   pm1["name"] = "pm1";
   // pm1["displayName"] = "pm1";
+  pm1["channel"] = CHANNEL_SEN65PM1;
   pm1["enable"] = true;
   pm1["order"] = 1;
   pm1["unit"] = "µg/m³";
@@ -167,6 +179,7 @@ JsonDocument buildFeatures() {
   pm25["type"] = "sensor";
   pm25["name"] = "pm25";
   // pm25["displayName"] = "pm25";
+  pm25["channel"] = CHANNEL_SEN65PM25;
   pm25["enable"] = true;
   pm25["order"] = 2;
   pm25["unit"] = "µg/m³";
@@ -180,6 +193,7 @@ JsonDocument buildFeatures() {
   pm4["type"] = "sensor";
   pm4["name"] = "pm4";
   // pm4["displayName"] = "pm4";
+  pm4["channel"] = CHANNEL_SEN65PM4;
   pm4["enable"] = true;
   pm4["order"] = 3;
   pm4["unit"] = "µg/m³";
@@ -193,6 +207,7 @@ JsonDocument buildFeatures() {
   pm10["type"] = "sensor";
   pm10["name"] = "pm10";
   // pm10["displayName"] = "pm10";
+  pm10["channel"] = CHANNEL_SEN65PM10;
   pm10["enable"] = true;
   pm10["order"] = 4;
   pm10["unit"] = "µg/m³";
@@ -206,6 +221,7 @@ JsonDocument buildFeatures() {
   temperature["type"] = "sensor";
   temperature["name"] = "temperature";
   // temperature["displayName"] = "temperature";
+  temperature["channel"] = CHANNEL_SEN65TEMPERATURE;
   temperature["enable"] = true;
   temperature["order"] = 5;
   temperature["unit"] = "°C";
@@ -219,6 +235,7 @@ JsonDocument buildFeatures() {
   humidity["type"] = "sensor";
   humidity["name"] = "humidity";
   // humidity["displayName"] = "humidity";
+  humidity["channel"] = CHANNEL_SEN65HUMIDITY;
   humidity["enable"] = true;
   humidity["order"] = 6;
   humidity["unit"] = "%";
@@ -232,6 +249,7 @@ JsonDocument buildFeatures() {
   vocIndex["type"] = "sensor";
   vocIndex["name"] = "vocIndex";
   // vocIndex["displayName"] = "vocIndex";
+  vocIndex["channel"] = CHANNEL_SEN65VOC_INDEX;
   vocIndex["enable"] = true;
   vocIndex["order"] = 7;
   vocIndex["unit"] = "-";
@@ -245,6 +263,7 @@ JsonDocument buildFeatures() {
   noxIndex["type"] = "sensor";
   noxIndex["name"] = "noxIndex";
   // noxIndex["displayName"] = "noxIndex";
+  noxIndex["channel"] = CHANNEL_SEN65NOX_INDEX;
   noxIndex["enable"] = true;
   noxIndex["order"] = 8;
   noxIndex["unit"] = "-";

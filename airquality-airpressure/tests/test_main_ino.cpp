@@ -231,6 +231,24 @@ protected:
   void addFeature(const char* name, const char* uuid) {
     JsonObject f = saved_features.add<JsonObject>();
     f["name"] = name;
+    if (strcmp(name, "eco2") == 0) {
+      f["channel"] = "bme688Eco2";
+    }
+    if (strcmp(name, "voc") == 0) {
+      f["channel"] = "bme688Voc";
+    }
+    if (strcmp(name, "iaq") == 0) {
+      f["channel"] = "bme688Iaq";
+    }
+    if (strcmp(name, "altitude") == 0) {
+      f["channel"] = "bme688Altitude";
+    }
+    if (strcmp(name, "airpressure") == 0) {
+      f["channel"] = "bme688Pressure";
+    }
+    if (strcmp(name, "co2") == 0) {
+      f["channel"] = "scd43Co2";
+    }
     f["uuid"] = uuid;
   }
 };

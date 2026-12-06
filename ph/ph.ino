@@ -45,6 +45,8 @@ AlarmID_t alarm_online;
 
 // device_uuid global variable
 char saved_device_uuid[37];
+// feature channels
+constexpr char CHANNEL_PH_PROBE[] = "phProbe";
 // features array global variable
 JsonDocument doc_features;
 JsonArray saved_features = doc_features.to<JsonArray>();
@@ -76,7 +78,7 @@ void read_and_send_ph_value() {
   feature_values_set("ph", reading.ph);
 #if ONLINE_FEATURES_ENABLED
   char feature_uuid[37];
-  if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), "ph")) {
+  if (ha::get_feature_uuid_by_channel(saved_features, "ph", CHANNEL_PH_PROBE, feature_uuid, sizeof(feature_uuid))) {
     ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "ph", reading.ph, mqtt_config);
   }
 #endif
@@ -142,6 +144,7 @@ JsonDocument buildFeatures() {
   ph["type"] = "sensor";
   ph["name"] = "ph";
   // ph["displayName"] = "ph";
+  ph["channel"] = CHANNEL_PH_PROBE;
   ph["enable"] = true;
   ph["order"] = 1;
   ph["unit"] = "pH";

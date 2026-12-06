@@ -32,25 +32,46 @@
 #define THERMOCOUPLE_I2C_ADDRESS 0x67
 
 // Probe type: K, J, T, N, S, E, B or R (uppercase character).
+#ifndef THERMOCOUPLE_TYPE
 #define THERMOCOUPLE_TYPE 'K'
+#endif
 
-// Map the configured probe type to the Adafruit driver constant.
+// Duration of a run of faulty samples before publishing an alarm.
+constexpr unsigned long TEMPERATURE_FAULT_CONFIRM_MS = 30000UL;
+
+// DS20005426J specified accuracy ranges. The probe may have narrower limits.
 #if THERMOCOUPLE_TYPE == 'K'
 #define THERMOCOUPLE_DRIVER_TYPE MCP9600_TYPE_K
+#define THERMOCOUPLE_MIN_C -200
+#define THERMOCOUPLE_MAX_C 1372
 #elif THERMOCOUPLE_TYPE == 'J'
 #define THERMOCOUPLE_DRIVER_TYPE MCP9600_TYPE_J
+#define THERMOCOUPLE_MIN_C -150
+#define THERMOCOUPLE_MAX_C 1200
 #elif THERMOCOUPLE_TYPE == 'T'
 #define THERMOCOUPLE_DRIVER_TYPE MCP9600_TYPE_T
+#define THERMOCOUPLE_MIN_C -200
+#define THERMOCOUPLE_MAX_C 400
 #elif THERMOCOUPLE_TYPE == 'N'
 #define THERMOCOUPLE_DRIVER_TYPE MCP9600_TYPE_N
+#define THERMOCOUPLE_MIN_C -150
+#define THERMOCOUPLE_MAX_C 1300
 #elif THERMOCOUPLE_TYPE == 'S'
 #define THERMOCOUPLE_DRIVER_TYPE MCP9600_TYPE_S
+#define THERMOCOUPLE_MIN_C 250
+#define THERMOCOUPLE_MAX_C 1664
 #elif THERMOCOUPLE_TYPE == 'E'
 #define THERMOCOUPLE_DRIVER_TYPE MCP9600_TYPE_E
+#define THERMOCOUPLE_MIN_C -200
+#define THERMOCOUPLE_MAX_C 1000
 #elif THERMOCOUPLE_TYPE == 'B'
 #define THERMOCOUPLE_DRIVER_TYPE MCP9600_TYPE_B
+#define THERMOCOUPLE_MIN_C 1000
+#define THERMOCOUPLE_MAX_C 1800
 #elif THERMOCOUPLE_TYPE == 'R'
 #define THERMOCOUPLE_DRIVER_TYPE MCP9600_TYPE_R
+#define THERMOCOUPLE_MIN_C 250
+#define THERMOCOUPLE_MAX_C 1664
 #else
 #error "THERMOCOUPLE_TYPE must be K, J, T, N, S, E, B or R as an uppercase character"
 #endif

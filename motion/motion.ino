@@ -45,6 +45,8 @@ AlarmID_t alarm_online;
 
 // device_uuid global variable
 char saved_device_uuid[37];
+// feature channels
+constexpr char CHANNEL_MOTION_SENSOR[] = "motionSensor";
 // features array global variable
 JsonDocument doc_features;
 JsonArray saved_features = doc_features.to<JsonArray>();
@@ -78,11 +80,10 @@ void read_and_send_motion_value() {
     feature_values_set(feature_name, new_value);
 #if ONLINE_FEATURES_ENABLED
     char feature_uuid[37];
-    if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), feature_name)) {
+    if (ha::get_feature_uuid_by_channel(saved_features, feature_name, CHANNEL_MOTION_SENSOR, feature_uuid, sizeof(feature_uuid))) {
       ha::mqtt_notify_value(saved_device_uuid, feature_uuid, feature_name, new_value, mqtt_config, true);
       if (new_value == 1) {
-        ha::mqtt_notify_alarm(saved_device_uuid, feature_uuid, feature_name, "motion", new_value,
-                                   mqtt_config, true);
+        ha::mqtt_notify_alarm(saved_device_uuid, feature_uuid, feature_name, "motion", new_value, mqtt_config, true);
       }
     } else {
       Serial.println("read_and_send_motion_value - feature uuid not found for motion");
@@ -152,6 +153,7 @@ JsonDocument buildFeatures() {
   motion["type"] = "sensor";
   motion["name"] = "motion";
   // motion["displayName"] = "motion";
+  motion["channel"] = CHANNEL_MOTION_SENSOR;
   motion["enable"] = true;
   motion["order"] = 1;
   motion["unit"] = "-";

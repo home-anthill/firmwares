@@ -11,8 +11,8 @@
 // HomeAnthillDisplay and its OLED build dependencies are still compiled.
 // Use OLED_RESET=-1 to connect OLED reset to the board reset.
 #define OLED_DISPLAY true
-#define OLED_RESET -1 
-/Users/ks89/git/marimo-firmware/thermostat/thermostat.ino
+#define OLED_RESET -1
+
 // Optional GPIO button for display power saving/restart controls.
 // When false, the display stays on and the button pin is not configured.
 #define DISPLAY_BUTTON_ENABLED true

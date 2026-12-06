@@ -23,7 +23,7 @@ The MCP9601 must report device ID `0x41`; MCP9600 is not supported.
 | Connection | ESP32-S3 |
 |---|---|
 | MCP9601 SDA / SCL | GPIO39 / GPIO40 |
-| Thermocouple + / − | Board TC+ / TC− terminals |
+| Thermocouple + / - | Board TC+ / TC- terminals |
 | Optional SSD1306 SDA / SCL | Same I2C bus |
 
 This project includes its own `config.h`; edit it directly. No config template is required.
@@ -37,24 +37,25 @@ its button are disabled by default. Configure the converter address and probe ty
 ```
 
 Changing the address or probe type requires rebuilding and reflashing.
-The selected type configures the converter. Existing firmware validation and
-registration bounds remain −200…1372 °C; they are based on type K and do not
-represent the usable range of every selectable probe type. Unsupported selections fail
-compilation. Use 3.3 V I2C pull-ups; MCP9601 probe diagnostics require the PCB's
+The selected type configures the converter and sets the firmware validation and
+registration limits via `THERMOCOUPLE_MIN_C` and `THERMOCOUPLE_MAX_C` in
+`config.h`. Unsupported selections fail compilation. Use 3.3 V I2C pull-ups.
+MCP9601 probe diagnostics require the PCB's
 VSENSE bias network.
 
 ## Supported features
 
 | Feature | Range / allowed values | Step |
 |---|---|---|
-| `temperature` | −200–1372 °C (existing type-K bounds) | 0.0625 °C |
+| `temperature` | Limits from the selected type in `config.h` (K default: -200 to 1372 °C) | 0.0625 °C |
 
 
 Range and step follow the [Microchip MCP960X datasheet](https://www.microchip.com/content/dam/mchp/documents/OTH/ProductDocuments/DataSheets/MCP960X-Data-Sheet-20005426.pdf).
 The step is digital resolution, not accuracy; the probe and its insulation may
 have a narrower usable range. Firmware uses 18-bit conversion with filtering off.
-It waits 500 ms after enabling conversion before accepting readings. This covers
-the nominal 320 ms conversion plus calculation time, not thermal stabilization.
+The firmware verifies registers `0x05` and `0x06` after configuration and
+sets the register pointer with a STOP before each runtime read. It waits 500 ms
+at startup and checks TH Update before accepting a temperature reading.
 Reliable measurements require the probe and cold-junction terminals to settle;
 that time depends on the probe, mounting and temperature change. There is no
 universal warm-up time. Keep terminals away from ESP32/regulator heat.
@@ -62,9 +63,8 @@ universal warm-up time. Keep terminals away from ESP32/regulator heat.
 MCP9601 open/short-circuit status, nonfinite values and values outside the existing firmware range
 skip temperature publication; the next valid reading resumes it. Online status
 indicates connectivity, not sensor health. A short between probe wires can act
-as a new junction and may remain undetected. The Adafruit driver does not expose
-I2C read errors reliably, so this firmware cannot guarantee detection of every
-communication failure or frozen value. Failed initialization requires a restart.
+as a new junction and may remain undetected. Runtime reads check the I2C byte
+count and log the raw register values over Serial. Failed initialization requires a restart.
 
 ## Arduino libraries
 
@@ -91,15 +91,17 @@ feature name is `temperatureStatus`; `payload.value` contains the error code:
 |---|---|
 | 0 | Recovery / OK status (no push notification) |
 | 1 | MCP9601 initialization failed (missing device or incorrect identity) |
-| 2 | MCP9601 open-circuit probe status |
+| 2 | MCP9601 open circuit or input out of range |
 | 3 | MCP9601 short-circuit probe status |
-| 4 | MCP9601 open- and short-circuit status bits both set |
+| 4 | MCP9601 open/range and short-circuit status bits both set |
 | 5 | Nonfinite temperature, or value outside the existing firmware range |
+| 6 | I2C read failed for the STATUS register (0x04) |
+| 7 | I2C read failed for the hot-junction temperature register (0x00) |
 
 `temperatureStatus` is a separate registered sensor feature with its own UUID.
 The firmware samples every five seconds. A fault is confirmed on the first
-faulty sample at least 30 seconds after the first nonzero status, provided no
-healthy sample or pause in sampling has interrupted the run. Changes between
+faulty sample at least `TEMPERATURE_FAULT_CONFIRM_MS` after the first nonzero status,
+provided no healthy sample or pause in sampling has interrupted the run. Changes between
 nonzero codes count toward the same interval. Invalid temperatures are skipped
 during confirmation, and a healthy sample clears the fault immediately.
 
@@ -122,8 +124,8 @@ Existing devices need registration of the new `temperatureStatus` feature before
 using this firmware; its UUID is distinct from the `temperature` feature UUID.
 No parallel Redis current-status store or custom status API is required. Only `temperatureStatus` is supported by this change.
 
-These alarms report only the checks implemented by this driver and do not add
-checked I2C transfers or guarantee detection of every hardware failure.
+The I2C codes identify the failed register read. They do not distinguish a timeout
+from a NACK when Wire returns an incomplete response.
 
 ## Build and run
 

@@ -82,45 +82,54 @@ void read_and_send_barometer_value() {
     Serial.printf("read_and_send_barometer_value - altitude: %.2f m\n", altitude);
     const char* feature_name = "altitude";
     feature_values_set(feature_name, altitude);
+#if ONLINE_FEATURES_ENABLED
     char altitude_feature_uuid[37];
     if (get_feature_uuid_by_name(altitude_feature_uuid, sizeof(altitude_feature_uuid), feature_name)) {
       ha::mqtt_notify_value(saved_device_uuid, altitude_feature_uuid, feature_name, altitude, mqtt_config);
     } else {
       Serial.println("read_and_send_barometer_value - feature uuid not found for altitude");
     }
+#endif
   }
   if (isfinite(reading.iaq)) {
     feature_values_set("iaq", reading.iaq);
+#if ONLINE_FEATURES_ENABLED
     char feature_uuid[37];
     if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), "iaq")) {
       ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "iaq", reading.iaq, mqtt_config);
     } else {
       Serial.println("read_and_send_barometer_value - feature uuid not found for iaq");
     }
+#endif
   }
   if (isfinite(reading.voc)) {
     feature_values_set("voc", reading.voc);
+#if ONLINE_FEATURES_ENABLED
     char feature_uuid[37];
     if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), "voc")) {
       ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "voc", reading.voc, mqtt_config);
     } else {
       Serial.println("read_and_send_barometer_value - feature uuid not found for voc");
     }
+#endif
   }
   if (isfinite(reading.eco2)) {
     feature_values_set("eco2", reading.eco2);
+#if ONLINE_FEATURES_ENABLED
     char feature_uuid[37];
     if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), "eco2")) {
       ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "eco2", reading.eco2, mqtt_config);
     } else {
       Serial.println("read_and_send_barometer_value - feature uuid not found for eco2");
     }
+#endif
   }
   float airpressure = reading.airpressure;
   if (!isnan(airpressure)) {
     Serial.printf("read_and_send_barometer_value - airpressure: %.2f hPa\n", airpressure);
     const char* feature_name = "airpressure";
     feature_values_set(feature_name, airpressure);
+#if ONLINE_FEATURES_ENABLED
     char airpressure_feature_uuid[37];
     if (get_feature_uuid_by_name(airpressure_feature_uuid, sizeof(airpressure_feature_uuid), feature_name)) {
       ha::mqtt_notify_value(saved_device_uuid, airpressure_feature_uuid, feature_name, airpressure,
@@ -128,6 +137,7 @@ void read_and_send_barometer_value() {
     } else {
       Serial.println("read_and_send_barometer_value - feature uuid not found for airpressure");
     }
+#endif
   }
 }
 
@@ -137,12 +147,14 @@ void read_and_send_co2_value() {
     return;
   }
   feature_values_set("co2", value);
+#if ONLINE_FEATURES_ENABLED
   char feature_uuid[37];
   if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), "co2")) {
     ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "co2", value, mqtt_config);
   } else {
     Serial.println("read_and_send_co2_value - feature uuid not found for co2");
   }
+#endif
 }
 
 void send_online_status() {
@@ -161,7 +173,9 @@ void publish_initial_values() {
   Serial.println("publish_initial_values - called");
   read_and_send_barometer_value();
   read_and_send_co2_value();
+#if ONLINE_FEATURES_ENABLED
   send_online_status();
+#endif
 }
 
 void alarms_init() {
@@ -169,20 +183,26 @@ void alarms_init() {
   Alarm.disable(alarm_barometer);
   alarm_co2 = Alarm.timerRepeat(5, read_and_send_co2_value);
   Alarm.disable(alarm_co2);
+#if ONLINE_FEATURES_ENABLED
   alarm_online = Alarm.timerRepeat(60, send_online_status);
   Alarm.disable(alarm_online);
+#endif
 }
 
 void alarms_enable() {
   Alarm.enable(alarm_barometer);
   Alarm.enable(alarm_co2);
+#if ONLINE_FEATURES_ENABLED
   Alarm.enable(alarm_online);
+#endif
 }
 
 void alarms_disable() {
   Alarm.disable(alarm_barometer);
   Alarm.disable(alarm_co2);
+#if ONLINE_FEATURES_ENABLED
   Alarm.disable(alarm_online);
+#endif
 }
 
 void init_sensors() {
@@ -202,6 +222,7 @@ JsonDocument buildFeatures() {
   JsonObject co2 = array.add<JsonObject>();
   co2["type"] = "sensor";
   co2["name"] = "co2";
+  // co2["displayName"] = "co2";
   co2["enable"] = true;
   co2["order"] = 1;
   co2["unit"] = "ppm";
@@ -214,6 +235,7 @@ JsonDocument buildFeatures() {
   JsonObject airpressure = array.add<JsonObject>();
   airpressure["type"] = "sensor";
   airpressure["name"] = "airpressure";
+  // airpressure["displayName"] = "airpressure";
   airpressure["enable"] = true;
   airpressure["order"] = 2;
   airpressure["unit"] = "hPa";
@@ -226,6 +248,7 @@ JsonDocument buildFeatures() {
   JsonObject altitude = array.add<JsonObject>();
   altitude["type"] = "sensor";
   altitude["name"] = "altitude";
+  // altitude["displayName"] = "altitude";
   altitude["enable"] = true;
   altitude["order"] = 3;
   altitude["unit"] = "m";
@@ -238,6 +261,7 @@ JsonDocument buildFeatures() {
   JsonObject iaq = array.add<JsonObject>();
   iaq["type"] = "sensor";
   iaq["name"] = "iaq";
+  // iaq["displayName"] = "iaq";
   iaq["enable"] = true;
   iaq["order"] = 4;
   iaq["unit"] = "IAQ";
@@ -250,6 +274,7 @@ JsonDocument buildFeatures() {
   JsonObject voc = array.add<JsonObject>();
   voc["type"] = "sensor";
   voc["name"] = "voc";
+  // voc["displayName"] = "voc";
   voc["enable"] = true;
   voc["order"] = 5;
   voc["unit"] = "ppm";
@@ -262,6 +287,7 @@ JsonDocument buildFeatures() {
   JsonObject eco2 = array.add<JsonObject>();
   eco2["type"] = "sensor";
   eco2["name"] = "eco2";
+  // eco2["displayName"] = "eco2";
   eco2["enable"] = true;
   eco2["order"] = 6;
   eco2["unit"] = "ppm";
@@ -292,9 +318,14 @@ void setup() {
 
   // 0. configure hardware
   rgbLedWrite(BOARD_RGB_LED_PIN, 0, 0, 0); 
+  digitalWrite(BOARD_GREEN_LED_PIN, HIGH);
+  pinMode(BOARD_GREEN_LED_PIN, OUTPUT);
+  digitalWrite(BOARD_YELLOW_LED_PIN, HIGH);
+  pinMode(BOARD_YELLOW_LED_PIN, OUTPUT);
   // set time to Saturday 00:00:00am Jan 1 2025
   setTime(0, 0, 0, 1, 1, 25);
 
+#if ONLINE_FEATURES_ENABLED
   // 1. prepare wifi_client
   //    If SSL is enabled, add root ca to wifi_client to be used for secure connections
   //    This root ca will be used by all network components like mqtt and htpp
@@ -329,10 +360,13 @@ void setup() {
     return;
   }
 
+#endif
+
   // 5. instantiate alarms, but disable them
   Serial.println("setup - init alarms (still disabled)...");
   alarms_init();
 
+#if ONLINE_FEATURES_ENABLED
   // 6. read device UUID from preferences
   //    if it's the first boot, it will be the same already stored in global variable 'saved_device_uuid',
   //    because already filled during the registration process.
@@ -362,6 +396,14 @@ void setup() {
     return;
   }
   ha::feature_values_init(saved_features, false);
+#else
+  // Local display values use the firmware specification, without registration.
+  doc_features = buildFeatures();
+  saved_features = doc_features.as<JsonArray>();
+  ha::feature_values_init(saved_features, false);
+  alarms_enable();
+  Serial.println("setup - online features disabled; running locally for testing purposes");
+#endif
 
   // 8. init sensors
   init_sensors();
@@ -372,6 +414,7 @@ void setup() {
 void loop() {
   // BSEC owns the BME688 and must run frequently, independently of publishing.
   barometer_update();
+#if ONLINE_FEATURES_ENABLED
   // if 'saved_device_uuid' is not defined, it's an unregistered device
   if (strlen(saved_device_uuid) == 0) {
     Serial.println("loop - saved_device_uuid NOT FOUND, cannot continue...");
@@ -414,6 +457,8 @@ void loop() {
     ha::display_set_connectivity_status(ha::wifi_get_status() == WL_CONNECTED, false);
     ha::display_update();
   }
+
+#endif
 
   ha::display_update();
   Alarm.delay(100);

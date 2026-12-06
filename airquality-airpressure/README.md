@@ -4,6 +4,17 @@ Publishes measured SCD43 CO₂ every 5 seconds and BME688 pressure/BSEC estimate
 every 30 seconds. Altitude is calculated from pressure using a fixed 1013.25 hPa
 sea-level reference. BSEC runs in every loop at about a 3-second cadence.
 
+## Local operation
+
+`ONLINE_FEATURES_ENABLED` defaults to `true` in `config.h`. Set it to `false`
+and rebuild to skip WiFi, registration, MQTT, online heartbeats, and reading
+stored device UUID/features. Local display values use `buildFeatures()` instead
+of registration data.
+
+`secrets.h` and the external build dependencies are still required. Placeholder
+credentials from `secrets-template` are sufficient for local mode.
+
+
 ## Hardware and connections
 
 Use an ESP32, SCD43, and BME688 I2C sensor boards. BSEC owns the BME688 heater;
@@ -32,7 +43,7 @@ measurement accuracy.
 |---|---|---|
 | `co2` | 0–40000 ppm | 1 ppm |
 | `airpressure` | 300–1100 hPa | 0.01 hPa |
-| `altitude` | −1000–10000 m | 0.5 m |
+| `altitude` | -1000–10000 m | 0.5 m |
 | `iaq` | 0–500 IAQ | 1 |
 | `voc` | 0–1000 ppm, breath VOC equivalent | 0.001 ppm |
 | `eco2` | 0–40000 ppm, CO₂ equivalent | 1 ppm |
@@ -84,7 +95,8 @@ Prepare credentials if missing:
 
 ```sh
 cp secrets-template airquality-airpressure/secrets.h
-# Edit airquality-airpressure/secrets.h: WiFi, MODEL, admission and MQTT settings.
+# Edit airquality-airpressure/secrets.h: WiFi, admission and MQTT settings.
+# Set MANUFACTURER and MODEL in airquality-airpressure/config.h.
 arduino-cli compile --libraries ./libraries --fqbn esp32:esp32:esp32s3 ./airquality-airpressure/airquality-airpressure.ino
 ```
 

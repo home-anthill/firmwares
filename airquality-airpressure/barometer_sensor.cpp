@@ -6,6 +6,10 @@
 #include <Wire.h>
 #include <bsec2.h>
 
+static const uint8_t BSEC_LP_CONFIG[] = {
+#include <config/bme688/bme688_sel_33v_3s_4d/bsec_selectivity.txt>
+};
+
 constexpr float SEA_LEVEL_PRESSURE_HPA = 1013.25f;
 constexpr unsigned long MAX_SAMPLE_AGE_MS = 10000;
 
@@ -27,6 +31,14 @@ static void new_data(const bme68xData data, const bsecOutputs outputs, Bsec2 sen
   }
   for (uint8_t i = 0; i < outputs.nOutputs; ++i) {
     const bsecData& output = outputs.output[i];
+    if (output.sensor_id == BSEC_OUTPUT_IAQ ||
+      output.sensor_id == BSEC_OUTPUT_BREATH_VOC_EQUIVALENT ||
+      output.sensor_id == BSEC_OUTPUT_CO2_EQUIVALENT) {
+      Serial.printf("barometer - BSEC output id=%u value=%.3f accuracy=%u\n",
+                    static_cast<unsigned>(output.sensor_id),
+                    output.signal,
+                    static_cast<unsigned>(output.accuracy));
+    }
     if (!isfinite(output.signal)) {
       continue;
     }
@@ -52,6 +64,7 @@ static void new_data(const bme68xData data, const bsecOutputs outputs, Bsec2 sen
     }
   }
   latest = reading;
+  Serial.printf("barometer - BSEC sample, pressure=%.2f hPa\n", reading.airpressure);
   last_sample_ms = millis();
   has_sample = true;
 }
@@ -68,6 +81,10 @@ void barometer_init_sensor() {
     Serial.println("barometer_init_sensor - BME688 not found at 0x76 or 0x77");
     return;
   }
+  if (!bme.setConfig(BSEC_LP_CONFIG)) {
+    Serial.printf("barometer_init_sensor - BSEC config failed: %d\n", bme.status);
+    return;
+  }
   bsecSensor outputs[] = {
     BSEC_OUTPUT_RAW_PRESSURE, BSEC_OUTPUT_IAQ,
     BSEC_OUTPUT_BREATH_VOC_EQUIVALENT, BSEC_OUTPUT_CO2_EQUIVALENT
@@ -78,6 +95,7 @@ void barometer_init_sensor() {
     return;
   }
   bme.attachCallback(new_data);
+  Serial.println("barometer_init_sensor - BME688 initialized, BSEC subscription OK");
 }
 
 void barometer_update() {

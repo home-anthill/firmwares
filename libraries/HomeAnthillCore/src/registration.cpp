@@ -8,13 +8,16 @@
 // include http library (also required to use 'WiFiClientSecure')
 #include <HTTPClient.h>
 
+#include <memory>
+#include <new>
+
 #include "anthill/registration.h"
 #include "anthill/storage.h"
 
 namespace ha {
 static void get_register_url(char** register_url, const RegistrationConfig& config);
-static void build_register_payload(char* payload, size_t max_len, const char* mac,
-                                   const JsonDocument& features, const RegistrationConfig& config);
+static std::unique_ptr<char[]> build_register_payload(const char* mac, const JsonDocument& features,
+                                                      const RegistrationConfig& config);
 
 /*
 * register_server function
@@ -26,6 +29,12 @@ static void build_register_payload(char* payload, size_t max_len, const char* ma
 *  4 => response doesn't match request device (either mac, manufacturer or model are different)
 */
 int register_server(WiFiClient& wifi_client, const char* mac_address, const JsonDocument& features, const RegistrationConfig& config, bool retry_network_errors) {
+  const auto register_payload = build_register_payload(mac_address, features, config);
+  if (!register_payload) {
+    Serial.println("register_server - could not serialize registration payload");
+    return 1;
+  }
+
   HTTPClient http;
   int http_response_code = 0;
   int register_retries = 0;
@@ -44,11 +53,7 @@ int register_server(WiFiClient& wifi_client, const char* mac_address, const Json
     free(register_url);
     http.addHeader("Content-Type", "application/json; charset=utf-8");
 
-    char register_payload[2048];
-    build_register_payload(register_payload, sizeof(register_payload), mac_address, features, config);
-    Serial.printf("register_server - register with payload: %s\n", register_payload);
-
-    http_response_code = http.POST(register_payload);
+    http_response_code = http.POST(register_payload.get());
     if (http_response_code <= 0) {
       Serial.printf("register_server - error on sending POST with http_response_code = %d\n", http_response_code);
       http.end();
@@ -163,16 +168,24 @@ static void get_register_url(char** register_url, const RegistrationConfig& conf
   *register_url = result;
 }
 
-static void build_register_payload(char* register_payload, size_t max_len, const char* mac_address, const JsonDocument& features, const RegistrationConfig& config) {
-  Serial.printf("build_register_payload mac_address %s\n", mac_address);
+static std::unique_ptr<char[]> build_register_payload(const char* mac_address, const JsonDocument& features,
+                                                      const RegistrationConfig& config) {
   JsonDocument doc;
   doc["mac"] = mac_address;
   doc["manufacturer"] = config.manufacturer;
   doc["model"] = config.model;
   doc["apiToken"] = config.api_token;
   doc["features"] = features;
-  serializeJson(doc, register_payload, max_len);
-  Serial.printf("build_register_payload result %s\n", register_payload);
+  if (doc.overflowed()) {
+    return nullptr;
+  }
+
+  const size_t size = measureJson(doc);
+  std::unique_ptr<char[]> payload(new (std::nothrow) char[size + 1]);
+  if (!payload || serializeJson(doc, payload.get(), size + 1) != size) {
+    return nullptr;
+  }
+  return payload;
 }
 
 }

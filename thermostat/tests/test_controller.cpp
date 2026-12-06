@@ -9,7 +9,7 @@
 #include "Preferences.h"
 
 #include "config.h"
-#include "secrets.h"   // MODEL, API_TOKEN, TEMP_MIN/MAX come from controller.cpp defines
+#include "secrets.h"
 #include <HomeAnthillCore.h>
 #include "controller.h"
 

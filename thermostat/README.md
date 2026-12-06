@@ -12,7 +12,7 @@ suitable HEAT/COLD/FAN/PUMP drivers and thermal hardware.
 | Connection | ESP32-S3
 |---|---|
 | MCP9600 SDA / SCL | GPIO39 / GPIO40
-| Thermocouple + / − | MCP9600 terminals, correct type/polarity
+| Thermocouple + / - | MCP9600 terminals, correct type/polarity
 | HEAT driver | GPIO5
 | COLD driver | GPIO6
 | FAN driver | GPIO7
@@ -36,8 +36,8 @@ measurement accuracy.
 |---|---|---|
 | `setpoint` | 10–35 °C | 0.5 °C |
 | `tolerance` | 0–10 °C | 0.5 °C |
-| `temperature` | −40–200 °C | 0.01 °C |
-| `mode` | −1 Fault; 0 Sleep; 1 Cold; 2 Heat | 1 |
+| `temperature` | -40–200 °C | 0.01 °C |
+| `mode` | -1 Fault; 0 Sleep; 1 Cold; 2 Heat | 1 |
 
 The [MCP9600 datasheet](https://ww1.microchip.com/downloads/aemDocuments/documents/MSLD/ProductDocuments/MCP960X-Data-Sheet-20005426.pdf)
 specifies 0.0625 °C resolution. The thermocouple assembly's limits depend on
@@ -609,7 +609,8 @@ Prepare credentials if missing:
 
 ```sh
 cp secrets-template thermostat/secrets.h
-# Edit thermostat/secrets.h: WiFi, MODEL, admission and MQTT settings.
+# Edit thermostat/secrets.h: WiFi, admission and MQTT settings.
+# Set MANUFACTURER and MODEL in thermostat/config.h.
 arduino-cli compile --libraries ./libraries --fqbn esp32:esp32:esp32s3 ./thermostat/thermostat.ino
 ```
 

@@ -271,6 +271,7 @@ JsonDocument buildFeatures() {
   JsonObject setpoint = array.add<JsonObject>();
   setpoint["type"] = "controller";
   setpoint["name"] = "setpoint";
+  // setpoint["displayName"] = "setpoint";
   setpoint["enable"] = true;
   setpoint["order"] = 1;
   setpoint["unit"] = "°C";
@@ -283,6 +284,7 @@ JsonDocument buildFeatures() {
   JsonObject tolerance = array.add<JsonObject>();
   tolerance["type"] = "controller";
   tolerance["name"] = "tolerance";
+  // tolerance["displayName"] = "tolerance";
   tolerance["enable"] = true;
   tolerance["order"] = 2;
   tolerance["unit"] = "°C";
@@ -295,6 +297,7 @@ JsonDocument buildFeatures() {
   JsonObject temperature = array.add<JsonObject>();
   temperature["type"] = "sensor";
   temperature["name"] = "temperature";
+  // temperature["displayName"] = "temperature";
   temperature["enable"] = true;
   temperature["order"] = 3;
   temperature["unit"] = "°C";
@@ -307,6 +310,7 @@ JsonDocument buildFeatures() {
   JsonObject mode = array.add<JsonObject>();
   mode["type"] = "sensor";
   mode["name"] = "mode";
+  // mode["displayName"] = "mode";
   mode["enable"] = true;
   mode["order"] = 4;
   mode["unit"] = "-";
@@ -685,6 +689,10 @@ void setup() {
 
   // 1. configure remaining hardware
   rgbLedWrite(BOARD_RGB_LED_PIN, 0, 0, 0); 
+  digitalWrite(BOARD_GREEN_LED_PIN, LOW);
+  pinMode(BOARD_GREEN_LED_PIN, OUTPUT);
+  digitalWrite(BOARD_YELLOW_LED_PIN, LOW);
+  pinMode(BOARD_YELLOW_LED_PIN, OUTPUT);
   // set time to Saturday 00:00:00am Jan 1 2025
   setTime(0, 0, 0, 1, 1, 25);
 

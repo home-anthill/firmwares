@@ -1,5 +1,9 @@
 #pragma once
 
+// Device identity used for registration and controller command validation.
+#define MANUFACTURER "ks89"
+#define MODEL "thermostat"
+
 // OLED hardware support. When false, shared display operations do not touch hardware.
 // HomeAnthillDisplay and its OLED build dependencies are still compiled.
 // Use OLED_RESET=-1 to connect OLED reset to the board reset.
@@ -18,6 +22,9 @@
 
 // Default ESP32 DevModule C configuration
 #define BOARD_RGB_LED_PIN 38
+// STATUS LEDs
+#define BOARD_GREEN_LED_PIN 10
+#define BOARD_YELLOW_LED_PIN 12
 
 // Specific device configuration
 // Output GPIOs. Preserve the external inactive-level bias on each output.

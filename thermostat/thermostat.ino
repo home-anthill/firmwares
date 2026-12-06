@@ -44,8 +44,8 @@ void record_command_values(uint8_t* payload, unsigned int length);
 void read_temp_sensor_value();
 void apply_sensor_fault_outputs();
 void send_online_status();
-void publish_sensor_value(const char* feature_name, float value);
-void publish_alarm(const char* feature_name, const char* alarm_type, float value);
+void publish_sensor_value(const char* feature_name, const char* channel, float value);
+void publish_alarm(const char* feature_name, const char* channel, const char* alarm_type, float value);
 void alarms_init();
 void alarm_temperature_enable();
 void alarm_online_enable();
@@ -73,6 +73,11 @@ AlarmID_t alarm_online;
 
 // device_uuid global variable
 char saved_device_uuid[37];
+// feature channels
+constexpr char CHANNEL_SETPOINT[] = "thermostatSetpoint";
+constexpr char CHANNEL_TOLERANCE[] = "thermostatTolerance";
+constexpr char CHANNEL_TEMPERATURE[] = "thermocoupleTemperature";
+constexpr char CHANNEL_MODE[] = "thermostatMode";
 // features array global variable
 JsonDocument doc_features;
 JsonArray saved_features = doc_features.to<JsonArray>();
@@ -272,6 +277,7 @@ JsonDocument buildFeatures() {
   setpoint["type"] = "controller";
   setpoint["name"] = "setpoint";
   // setpoint["displayName"] = "setpoint";
+  setpoint["channel"] = CHANNEL_SETPOINT;
   setpoint["enable"] = true;
   setpoint["order"] = 1;
   setpoint["unit"] = "°C";
@@ -285,6 +291,7 @@ JsonDocument buildFeatures() {
   tolerance["type"] = "controller";
   tolerance["name"] = "tolerance";
   // tolerance["displayName"] = "tolerance";
+  tolerance["channel"] = CHANNEL_TOLERANCE;
   tolerance["enable"] = true;
   tolerance["order"] = 2;
   tolerance["unit"] = "°C";
@@ -298,6 +305,7 @@ JsonDocument buildFeatures() {
   temperature["type"] = "sensor";
   temperature["name"] = "temperature";
   // temperature["displayName"] = "temperature";
+  temperature["channel"] = CHANNEL_TEMPERATURE;
   temperature["enable"] = true;
   temperature["order"] = 3;
   temperature["unit"] = "°C";
@@ -311,6 +319,7 @@ JsonDocument buildFeatures() {
   mode["type"] = "sensor";
   mode["name"] = "mode";
   // mode["displayName"] = "mode";
+  mode["channel"] = CHANNEL_MODE;
   mode["enable"] = true;
   mode["order"] = 4;
   mode["unit"] = "-";
@@ -332,26 +341,26 @@ JsonDocument buildFeatures() {
   return root;
 }
 
-void publish_sensor_value(const char* feature_name, float value) {
+void publish_sensor_value(const char* feature_name, const char* channel, float value) {
   if (!mqtt_client.connected()) {
     return;
   }
   char feature_uuid[37];
-  if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), feature_name)) {
+  if (ha::get_feature_uuid_by_channel(saved_features, feature_name, channel, feature_uuid, sizeof(feature_uuid))) {
     ha::mqtt_notify_value(saved_device_uuid, feature_uuid, feature_name, value, mqtt_config);
   } else {
     Serial.printf("publish_sensor_value - feature uuid not found for %s\n", feature_name);
   }
 }
 
-void publish_alarm(const char* feature_name, const char* alarm_type, float value) {
+void publish_alarm(const char* feature_name, const char* channel, const char* alarm_type, float value) {
   if (!mqtt_client.connected()) {
     Serial.printf("publish_alarm - MQTT not connected, skipping %s\n", alarm_type);
     return;
   }
 
   char feature_uuid[37];
-  if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), feature_name)) {
+  if (ha::get_feature_uuid_by_channel(saved_features, feature_name, channel, feature_uuid, sizeof(feature_uuid))) {
     ha::mqtt_notify_alarm(saved_device_uuid, feature_uuid, feature_name, alarm_type, value, mqtt_config);
   } else {
     Serial.printf("publish_alarm - feature uuid not found for %s\n", feature_name);
@@ -386,7 +395,7 @@ void read_temp_sensor_value() {
     const int mode_before_update = thermostat_mode;
 
     feature_values_set("temperature", temp);
-    publish_sensor_value("temperature", temp);
+    publish_sensor_value("temperature", CHANNEL_TEMPERATURE, temp);
 
     float setpoint = get_setpoint();
     float tolerance = get_tolerance();
@@ -461,9 +470,9 @@ void read_temp_sensor_value() {
 
     if (thermostat_mode != mode_before_update) {
       feature_values_set("mode", thermostat_mode);
-      publish_sensor_value("mode", static_cast<float>(thermostat_mode));
+      publish_sensor_value("mode", CHANNEL_MODE, static_cast<float>(thermostat_mode));
       if (thermostat_mode == THERMOSTAT_MODE_COOLING_FAULT) {
-        publish_alarm("mode", "thermostat-mode-error", static_cast<float>(thermostat_mode));
+        publish_alarm("mode", CHANNEL_MODE, "thermostat-mode-error", static_cast<float>(thermostat_mode));
       }
     }
   }
@@ -477,7 +486,12 @@ void send_online_status() {
   }
 
   const char* feature_name = "online";
-  publish_sensor_value(feature_name, 1.0f);
+  char feature_uuid[37];
+  if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), feature_name)) {
+    ha::mqtt_notify_value(saved_device_uuid, feature_uuid, feature_name, 1.0f, mqtt_config);
+  } else {
+    Serial.println("send_online_status - feature uuid not found for online");
+  }
 }
 
 void publish_initial_values() {

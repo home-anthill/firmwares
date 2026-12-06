@@ -296,7 +296,7 @@ JsonDocument buildFeatures();
 void         read_temp_sensor_value();
 void         loop();
 void         send_online_status();
-void         publish_alarm(const char* feature_name, const char* alarm_type, float value);
+void         publish_alarm(const char* feature_name, const char* channel, const char* alarm_type, float value);
 void         alarms_init();
 void         alarm_temperature_enable();
 void         alarm_online_enable();
@@ -419,6 +419,11 @@ protected:
     JsonObject f = saved_features.add<JsonObject>();
     f["name"] = name;
     f["uuid"] = uuid;
+    if (strcmp(name, "temperature") == 0) {
+      f["channel"] = "thermocoupleTemperature";
+    } else if (strcmp(name, "mode") == 0) {
+      f["channel"] = "thermostatMode";
+    }
   }
 };
 
@@ -716,7 +721,7 @@ TEST_F(MainInoTest, PublishAlarmSkipsWhenMqttIsDisconnected) {
   strncpy(saved_device_uuid, "device-uuid-test-0000-000000000000", 36);
   addFeature("mode", "mode-uuid-0000-0000-000000000005");
 
-  publish_alarm("mode", "thermostat-mode-error", -1.0f);
+  publish_alarm("mode", "thermostatMode", "thermostat-mode-error", -1.0f);
 
   EXPECT_EQ(MqttAlarmCapture::instance().calls.size(), 0u);
 }
@@ -726,7 +731,7 @@ TEST_F(MainInoTest, PublishAlarmUsesRegisteredModeFeatureWhenConnected) {
   strncpy(saved_device_uuid, "device-uuid-test-0000-000000000000", 36);
   addFeature("mode", "mode-uuid-0000-0000-000000000005");
 
-  publish_alarm("mode", "thermostat-mode-error", -1.0f);
+  publish_alarm("mode", "thermostatMode", "thermostat-mode-error", -1.0f);
 
   ASSERT_EQ(MqttAlarmCapture::instance().calls.size(), 1u);
   EXPECT_EQ(MqttAlarmCapture::instance().calls[0].feature_uuid,

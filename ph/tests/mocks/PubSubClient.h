@@ -27,6 +27,8 @@ struct MqttMockState {
   // Outcome controls
   bool connect_result{true};
   bool publish_result{true};
+  bool loop_result{true};
+  int loop_count{0};
 
   // Observable state
   bool connected_val{false};
@@ -99,5 +101,9 @@ public:
     s.disconnect_count++;
   }
 
-  bool loop() { return true; }
+  bool loop() {
+    auto& state = MqttMockState::instance();
+    state.loop_count++;
+    return state.loop_result;
+  }
 };

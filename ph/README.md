@@ -26,6 +26,12 @@ This project includes its own `config.h`; edit it directly. No config template i
 Edit `ph/config.h` to match your wiring. Set `OLED_DISPLAY=false` if no
 display is fitted.
 
+`ONLINE_FEATURES_ENABLED` defaults to `true`. Set it to `false` and rebuild
+to run locally without WiFi, registration, MQTT, or online heartbeats.
+Sampling, calibration, saved calibration, and the display remain active.
+Local mode uses the firmware's feature definitions without a registered device
+identity.
+
 ## Supported features
 
 Values match `buildFeatures()`. Steps are registration/UI increments, not
@@ -59,11 +65,11 @@ temperatures; there is no automatic temperature compensation.
 The ADC conversion takes about 62.5 ms at 16 SPS; the firmware timeout is 200 ms.
 It rejects saturation, samples older than 1.5 seconds, invalid/out-of-range pH,
 and measurements during calibration. Normal telemetry does not require the
-stability flag, so drifting readings can publish. Slopes outside −80 to −35 mV/pH
+stability flag, so drifting readings can publish. Slopes outside -80 to -35 mV/pH
 are rejected during calibration. The 0.01 step is not an accuracy guarantee.
 
 pH indicates acidity/alkalinity. Buffer quality,
-probe care affect results. Network reconnects can pause
+probe care affect results. With online features enabled, network reconnects can pause
 sampling and calibration-button processing.
 
 ## Libraries and build
@@ -89,7 +95,8 @@ Prepare credentials if missing:
 
 ```sh
 cp secrets-template ph/secrets.h
-# Edit ph/secrets.h: WiFi, MODEL, admission and MQTT settings.
+# Edit ph/secrets.h: WiFi, admission and MQTT settings.
+# Set MANUFACTURER and MODEL in ph/config.h.
 arduino-cli compile --libraries ./libraries --fqbn esp32:esp32:esp32s3 ./ph/ph.ino
 ```
 

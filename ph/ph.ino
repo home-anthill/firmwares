@@ -74,10 +74,12 @@ void read_and_send_ph_value() {
     return;
   }
   feature_values_set("ph", reading.ph);
+#if ONLINE_FEATURES_ENABLED
   char feature_uuid[37];
   if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), "ph")) {
     ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "ph", reading.ph, mqtt_config);
   }
+#endif
 }
 
 void send_online_status() {
@@ -95,24 +97,32 @@ void send_online_status() {
 void publish_initial_values() {
   Serial.println("publish_initial_values - called");
   read_and_send_ph_value();
+#if ONLINE_FEATURES_ENABLED
   send_online_status();
+#endif
 }
 
 void alarms_init() {
   alarm_ph = Alarm.timerRepeat(30, read_and_send_ph_value);
   Alarm.disable(alarm_ph);
+#if ONLINE_FEATURES_ENABLED
   alarm_online = Alarm.timerRepeat(60, send_online_status);
   Alarm.disable(alarm_online);
+#endif
 }
 
 void alarms_enable() {
   Alarm.enable(alarm_ph);
+#if ONLINE_FEATURES_ENABLED
   Alarm.enable(alarm_online);
+#endif
 }
 
 void alarms_disable() {
   Alarm.disable(alarm_ph);
+#if ONLINE_FEATURES_ENABLED
   Alarm.disable(alarm_online);
+#endif
 }
 
 void init_sensors() {
@@ -131,6 +141,7 @@ JsonDocument buildFeatures() {
   JsonObject ph = array.add<JsonObject>();
   ph["type"] = "sensor";
   ph["name"] = "ph";
+  // ph["displayName"] = "ph";
   ph["enable"] = true;
   ph["order"] = 1;
   ph["unit"] = "pH";
@@ -162,9 +173,14 @@ void setup() {
   
   // 0. configure hardware
   rgbLedWrite(BOARD_RGB_LED_PIN, 0, 0, 0); 
+  digitalWrite(BOARD_GREEN_LED_PIN, LOW);
+  pinMode(BOARD_GREEN_LED_PIN, OUTPUT);
+  digitalWrite(BOARD_YELLOW_LED_PIN, LOW);
+  pinMode(BOARD_YELLOW_LED_PIN, OUTPUT);
   // set time to Saturday 00:00:00am Jan 1 2025
   setTime(0, 0, 0, 1, 1, 25);
 
+#if ONLINE_FEATURES_ENABLED
   // 1. prepare wifi_client
   //    If SSL is enabled, add root ca to wifi_client to be used for secure connections
   //    This root ca will be used by all network components like mqtt and htpp
@@ -199,10 +215,13 @@ void setup() {
     return;
   }
 
+#endif
+
   // 5. instantiate alarms, but disable them
   Serial.println("setup - init alarms (still disabled)...");
   alarms_init();
 
+#if ONLINE_FEATURES_ENABLED
   // 6. read device UUID from preferences
   //    if it's the first boot, it will be the same already stored in global variable 'saved_device_uuid',
   //    because already filled during the registration process.
@@ -233,13 +252,21 @@ void setup() {
   }
   ha::feature_values_init(saved_features, false);
 
-  // Sensor initialization precedes connectivity so calibration is loaded early.
+#else
+  // Local display values use the firmware specification, without registration.
+  doc_features = buildFeatures();
+  saved_features = doc_features.as<JsonArray>();
+  ha::feature_values_init(saved_features, false);
+  alarms_enable();
+  Serial.println("setup - online features disabled; running locally for testing purposes");
+#endif
 
   delay(1000);
 }
 
 void loop() {
   ph_sensor_update();
+#if ONLINE_FEATURES_ENABLED
   // if 'saved_device_uuid' is not defined, it's an unregistered device
   if (strlen(saved_device_uuid) == 0) {
     Serial.println("loop - saved_device_uuid NOT FOUND, cannot continue...");
@@ -257,7 +284,7 @@ void loop() {
     ha::display_set_connectivity_status(true, mqtt_client.connected());
     ha::display_show_message("WiFi status", "Online");
   }
-
+  
   // if not connected to mqtt server, try to reconnect
   if (!mqtt_client.connected()) {
     ha::display_set_connectivity_status(true, false);
@@ -282,6 +309,7 @@ void loop() {
     ha::display_set_connectivity_status(ha::wifi_get_status() == WL_CONNECTED, false);
     ha::display_update();
   }
+#endif
 
   ha::display_update();
   Alarm.delay(100);

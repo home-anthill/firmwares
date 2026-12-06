@@ -14,6 +14,8 @@ using AlarmID_t = uint8_t;
 class TimeAlarmsClass {
 public:
   void reset() {
+    delay_calls = 0;
+    last_delay_ms = 0;
     next_id = 0;
     for (bool& value : enabled) {
       value = false;
@@ -31,7 +33,12 @@ public:
   bool isEnabled(AlarmID_t id) const { return enabled[id]; }
 
   // Alarm.delay() is the TimeAlarms-aware equivalent of delay().
-  void delay(unsigned long /*ms*/) {}
+  int delay_calls = 0;
+  unsigned long last_delay_ms = 0;
+  void delay(unsigned long ms) {
+    delay_calls++;
+    last_delay_ms = ms;
+  }
 
 private:
   AlarmID_t next_id{0};

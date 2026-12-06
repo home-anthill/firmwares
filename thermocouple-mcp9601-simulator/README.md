@@ -29,8 +29,8 @@ Use two ESP32-S3 boards, five optional momentary buttons, and an optional
 | MCP9601 slave SCL | 40 | Sensor firmware SCL (default GPIO40) |
 | +0.1 °C button | 4 | Button to GND |
 | +0.5 °C button | 5 | Button to GND |
-| −0.1 °C button | 6 | Button to GND |
-| −0.5 °C button | 7 | Button to GND |
+| -0.1 °C button | 6 | Button to GND |
+| -0.5 °C button | 7 | Button to GND |
 | Cycle temperature status | 10 | Button to GND |
 | Optional OLED SDA / SCL | 8 / 9 | SSD1306 at `0x3C` |
 
@@ -90,7 +90,7 @@ then save and rebuild.
 ## Limitations
 
 Buttons use debounce; values are available on the next sensor firmware poll. There is no physical warmup. Requested 0.1 °C changes
-are rounded to the register format. The output is clamped to the consuming firmware's type-K range, −200 to 1372 °C. The consumer samples every five seconds, so it will not observe every manual step.
+are rounded to the register format. The output is clamped to the consuming firmware's type-K range, -200 to 1372 °C. The consumer samples every five seconds, so it will not observe every manual step.
 
 Emulation does not reproduce conversion delays, filtering, thermal lag, noise,
 physical probe-failure detection or alert-pin behavior. Status includes `0x40` (temperature update) plus the selected probe fault bits. Normal device ID is `0x41`, revision `0x00`; code 1 overrides the ID. Configuration registers are stored for driver readback, but do not change conversion behavior. It validates transport/control scenarios,

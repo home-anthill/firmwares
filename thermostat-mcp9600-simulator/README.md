@@ -29,8 +29,8 @@ Use two ESP32-S3 boards, four optional momentary buttons, and an optional
 | MCP9600 slave SCL | 40 | Thermostat SCL (default GPIO40) |
 | +0.1 °C button | 4 | Button to GND |
 | +0.5 °C button | 5 | Button to GND |
-| −0.1 °C button | 6 | Button to GND |
-| −0.5 °C button | 7 | Button to GND |
+| -0.1 °C button | 6 | Button to GND |
+| -0.5 °C button | 7 | Button to GND |
 | Optional OLED SDA / SCL | 8 / 9 | SSD1306 at `0x3C` |
 
 Share ground and use 3.3 V bus pull-ups. Do not join the boards' USB 5 V rails.

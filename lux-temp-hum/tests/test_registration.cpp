@@ -60,6 +60,34 @@ TEST_F(RegistrationTest, ConflictReturnsZeroWithoutStorageWrite) {
   EXPECT_EQ(storage_get_uuid(buf), 0u);  // nothing written to storage
 }
 
+TEST_F(RegistrationTest, SendsDisplayNamesInLargeRegistrationPayload) {
+  HttpMockConfig::instance().response_code = HTTP_CODE_CONFLICT;
+  JsonArray features = features_doc.as<JsonArray>();
+  for (int order = 1; order <= 16; ++order) {
+    JsonObject feature = features.add<JsonObject>();
+    feature["type"] = "sensor";
+    feature["name"] = "temperature";
+    feature["displayName"] = "RoomTemperature";
+    feature["enable"] = true;
+    feature["order"] = order;
+    feature["unit"] = "C";
+    JsonObject spec = feature["spec"].to<JsonObject>();
+    spec["format"] = "float";
+    spec["min"] = -40;
+    spec["max"] = 125;
+    spec["step"] = 0.01;
+  }
+
+  ASSERT_EQ(ha::register_server(wifi_client, kMac, features_doc, registration_config, false), 0);
+  const auto& payload = HttpMockConfig::instance().last_payload;
+  EXPECT_GT(payload.size(), 2048u);
+  JsonDocument request;
+  ASSERT_FALSE(deserializeJson(request, payload));
+  ASSERT_EQ(request["features"].size(), 16u);
+  EXPECT_STREQ(request["features"][15]["name"].as<const char*>(), "temperature");
+  EXPECT_STREQ(request["features"][15]["displayName"].as<const char*>(), "RoomTemperature");
+}
+
 // ===========================================================================
 // HTTP 200 OK — first registration
 // ===========================================================================

@@ -80,12 +80,14 @@ void read_and_send_sht45_value() {
       Serial.printf("read_and_send_sht45_value - temperature: %.2f °C\n", temp);
       const char* feature_name = "temperature";
       feature_values_set(feature_name, temp);
+#if ONLINE_FEATURES_ENABLED
       char temp_feature_uuid[37];
       if (get_feature_uuid_by_name(temp_feature_uuid, sizeof(temp_feature_uuid), feature_name)) {
         ha::mqtt_notify_value(saved_device_uuid, temp_feature_uuid, feature_name, temp, mqtt_config);
       } else {
         Serial.println("read_and_send_sht45_value - feature uuid not found for temperature");
       }
+#endif
   }
 
   if (isnan(hum)) {
@@ -94,12 +96,14 @@ void read_and_send_sht45_value() {
       Serial.printf("read_and_send_sht45_value - humidity: %.2f %%\n", hum);
       const char* feature_name = "humidity";
       feature_values_set(feature_name, hum);
+#if ONLINE_FEATURES_ENABLED
       char hum_feature_uuid[37];
       if (get_feature_uuid_by_name(hum_feature_uuid, sizeof(hum_feature_uuid), feature_name)) {
         ha::mqtt_notify_value(saved_device_uuid, hum_feature_uuid, feature_name, hum, mqtt_config);
       } else {
         Serial.println("read_and_send_sht45_value - feature uuid not found for humidity");
       }
+#endif
   }
 }
 
@@ -108,12 +112,14 @@ void read_and_send_light_value() {
   Serial.printf("read_and_send_light_value - light: %ld lux\n", value);
   const char* feature_name = "light";
   feature_values_set(feature_name, value);
+#if ONLINE_FEATURES_ENABLED
   char light_feature_uuid[37];
   if (get_feature_uuid_by_name(light_feature_uuid, sizeof(light_feature_uuid), feature_name)) {
     ha::mqtt_notify_value(saved_device_uuid, light_feature_uuid, feature_name, value, mqtt_config);
   } else {
     Serial.println("read_and_send_light_value - feature uuid not found for light");
   }
+#endif
 }
 
 void send_online_status() {
@@ -132,7 +138,9 @@ void publish_initial_values() {
   Serial.println("publish_initial_values - called");
   read_and_send_sht45_value();
   read_and_send_light_value();
+#if ONLINE_FEATURES_ENABLED
   send_online_status();
+#endif
 }
 
 void alarms_init() {
@@ -140,20 +148,26 @@ void alarms_init() {
   Alarm.disable(alarm_sht45);
   alarm_light = Alarm.timerRepeat(45, read_and_send_light_value);
   Alarm.disable(alarm_light);
+#if ONLINE_FEATURES_ENABLED
   alarm_online = Alarm.timerRepeat(60, send_online_status);
   Alarm.disable(alarm_online);
+#endif
 }
 
 void alarms_enable() {
   Alarm.enable(alarm_sht45);
   Alarm.enable(alarm_light);
+#if ONLINE_FEATURES_ENABLED
   Alarm.enable(alarm_online);
+#endif
 }
 
 void alarms_disable() {
   Alarm.disable(alarm_sht45);
   Alarm.disable(alarm_light);
+#if ONLINE_FEATURES_ENABLED
   Alarm.disable(alarm_online);
+#endif
 }
 
 void init_sensors() {
@@ -173,6 +187,7 @@ JsonDocument buildFeatures() {
   JsonObject temperature = array.add<JsonObject>();
   temperature["type"] = "sensor";
   temperature["name"] = "temperature";
+  // temperature["displayName"] = "temperature";
   temperature["enable"] = true;
   temperature["order"] = 1;
   temperature["unit"] = "°C";
@@ -185,6 +200,7 @@ JsonDocument buildFeatures() {
   JsonObject humidity = array.add<JsonObject>();
   humidity["type"] = "sensor";
   humidity["name"] = "humidity";
+  // humidity["displayName"] = "humidity";
   humidity["enable"] = true;
   humidity["order"] = 2;
   humidity["unit"] = "%";
@@ -197,6 +213,7 @@ JsonDocument buildFeatures() {
   JsonObject light = array.add<JsonObject>();
   light["type"] = "sensor";
   light["name"] = "light";
+  // light["displayName"] = "light";
   light["enable"] = true;
   light["order"] = 3;
   light["unit"] = "lux";
@@ -229,9 +246,14 @@ void setup() {
   
   // 0. configure hardware
   rgbLedWrite(BOARD_RGB_LED_PIN, 0, 0, 0); 
+  digitalWrite(BOARD_GREEN_LED_PIN, LOW);
+  pinMode(BOARD_GREEN_LED_PIN, OUTPUT);
+  digitalWrite(BOARD_YELLOW_LED_PIN, LOW);
+  pinMode(BOARD_YELLOW_LED_PIN, OUTPUT);
   // set time to Saturday 00:00:00am Jan 1 2025
   setTime(0, 0, 0, 1, 1, 25);
 
+#if ONLINE_FEATURES_ENABLED
   // 1. prepare wifi_client
   //    If SSL is enabled, add root ca to wifi_client to be used for secure connections
   //    This root ca will be used by all network components like mqtt and htpp
@@ -266,10 +288,13 @@ void setup() {
     return;
   }
 
+#endif
+
   // 5. instantiate alarms, but disable them
   Serial.println("setup - init alarms (still disabled)...");
   alarms_init();
 
+#if ONLINE_FEATURES_ENABLED
   // 6. read device UUID from preferences
   //    if it's the first boot, it will be the same already stored in global variable 'saved_device_uuid',
   //    because already filled during the registration process.
@@ -299,6 +324,14 @@ void setup() {
     return;
   }
   ha::feature_values_init(saved_features, false);
+#else
+  // Local display values use the firmware specification, without registration.
+  doc_features = buildFeatures();
+  saved_features = doc_features.as<JsonArray>();
+  ha::feature_values_init(saved_features, false);
+  alarms_enable();
+  Serial.println("setup - online features disabled; running locally for testing purposes");
+#endif
 
   // 8. init sensors
   init_sensors();
@@ -307,6 +340,7 @@ void setup() {
 }
 
 void loop() {
+#if ONLINE_FEATURES_ENABLED
   // if 'saved_device_uuid' is not defined, it's an unregistered device
   if (strlen(saved_device_uuid) == 0) {
     Serial.println("loop - saved_device_uuid NOT FOUND, cannot continue...");
@@ -349,6 +383,8 @@ void loop() {
     ha::display_set_connectivity_status(ha::wifi_get_status() == WL_CONNECTED, false);
     ha::display_update();
   }
+
+#endif
 
   ha::display_update();
   Alarm.delay(100);

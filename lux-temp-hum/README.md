@@ -3,6 +3,17 @@
 Publishes SHT45 temperature/humidity every 30 seconds and TSL2591 illuminance
 every 45 seconds while MQTT is connected.
 
+## Local operation
+
+`ONLINE_FEATURES_ENABLED` defaults to `true` in `config.h`. Set it to `false`
+and rebuild to skip WiFi, registration, MQTT, online heartbeats, and reading
+stored device UUID/features. Local display values use `buildFeatures()` instead
+of registration data.
+
+`secrets.h` and the external build dependencies are still required. Placeholder
+credentials from `secrets-template` are sufficient for local mode.
+
+
 ## Hardware and connections
 
 Use an ESP32 with an SHT45-AD1B-R2 and TSL2591 sensor board.
@@ -28,7 +39,7 @@ measurement accuracy.
 
 | Feature | Range / allowed values | Step |
 |---|---|---|
-| `temperature` | −40–125 °C | 0.01 °C |
+| `temperature` | -40–125 °C | 0.01 °C |
 | `humidity` | 0–100 %RH | 0.01 %RH |
 | `light` | 0–88000 lux | 1 lux |
 
@@ -75,7 +86,8 @@ Prepare credentials if missing:
 
 ```sh
 cp secrets-template lux-temp-hum/secrets.h
-# Edit lux-temp-hum/secrets.h: WiFi, MODEL, admission and MQTT settings.
+# Edit lux-temp-hum/secrets.h: WiFi, admission and MQTT settings.
+# Set MANUFACTURER and MODEL in lux-temp-hum/config.h.
 arduino-cli compile --libraries ./libraries --fqbn esp32:esp32:esp32s3 ./lux-temp-hum/lux-temp-hum.ino
 ```
 

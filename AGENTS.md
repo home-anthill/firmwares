@@ -2,9 +2,13 @@
 
 Use ASCII hyphen-minus (U+002D, `-`) for minus signs in project files. Replace Unicode minus signs (U+2212) with ASCII hyphen-minus when editing.
 
-Firmware may provide an optional `displayName` in each registration feature object. Use 2-20 ASCII letters or digits; admission defaults an omitted label to the feature's `name`. Keep using the canonical `name` for MQTT and feature logic. See `buildFeatures()` in `lux-temp-hum/lux-temp-hum.ino` for an example.
+Assume the current design and data format in code changes and explanations. Omit legacy compatibility, fallbacks, and migration paths unless the user explicitly requests them.
+
+Firmware may provide an optional `displayName` in each registration feature object. Use 2-20 ASCII letters or digits; admission defaults an omitted label to the feature's `name`. Keep using the canonical `name` for MQTT and feature logic. See `buildFeatures()` in `lux-temp-hum/device_features.cpp` for an example.
 
 This file provides guidance to AI agents when working with code in this repository.
+
+Keep device-specific `CHN_` constants in the sketch directory's `device_features.h`. Use the shared `ha::CHN_ONLINE` constant from HomeAnthillCore for the heartbeat.
 
 ## Project Overview
 
@@ -276,7 +280,7 @@ header. Device control, displays, and calibration remain local.
 
 ### Registration protocol
 
-Each `.ino` file defines a `buildFeatures()` function that describes the device's capabilities as a JSON array (fields: `type`, `name`, `enable`, `order`, `unit`). This array is sent with the registration POST:
+Each networked sketch defines a `buildFeatures()` function in `device_features.cpp` that describes the device's capabilities as a JSON array (fields: `type`, `name`, `enable`, `order`, `unit`). This array is sent with the registration POST:
 
 ```json
 { "mac": "...", "manufacturer": "...", "model": "...", "apiToken": "...", "features": [...] }

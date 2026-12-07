@@ -4,6 +4,12 @@
 
 ### Features
 
+- Publish signed controller acknowledgments with IR frames or applied settings from LG, Beko, and thermostat firmware.
+- Register an experimental MQTT-only reboot controller on `ac-lg`, using the shared signed controller command checks.
+- Organize firmware registration specs and channel constants in per-device feature modules.
+- Route thermostat and AC commands through registered controller channels and retain thermostat settings across partial updates.
+- Register the online heartbeat channel and resolve the heartbeat UUID by exact name and channel.
+- Show same-name features independently on the OLED using channel-based sensor updates and UUID-based controller updates.
 - Register stable hardware channels and resolve telemetry UUIDs by channel
 - Allow optional per-feature display names in registration JSON and include commented examples for registered features other than the online heartbeat.
 - Added `water-level` digital threshold firmware with GPIO17, configurable polarity, boolean water/online features, and host-test/build integration. `water-level` firmware publishes signed `level` alarms on transitions to the reached state, using the same MQTT alarm publisher as motion; repeated reached readings do not emit duplicate alarms.

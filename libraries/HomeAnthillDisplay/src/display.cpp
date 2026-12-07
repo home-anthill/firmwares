@@ -222,7 +222,7 @@ namespace ha {
           snprintf(text, sizeof(text), "%.*f", decimals, value.value);
         }
       }
-      draw_lines(value.name, text);
+      draw_lines(value.display_name[0] != '\0' ? value.display_name : value.name, text);
       render.value = value.value;
       mark_screen(Screen::Feature);
     }

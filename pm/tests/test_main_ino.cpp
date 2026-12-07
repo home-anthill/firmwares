@@ -17,6 +17,7 @@
 // secrets.h must come before any firmware header that uses SSL/MANUFACTURER/MODEL.
 #include "config.h"
 #include "secrets.h"
+#include "device_features.h"
 
 // Headers from the firmware (needed for function signatures only).
 #include <HomeAnthillCore.h>
@@ -145,6 +146,10 @@ bool feature_values_set(const char* name, float value) {
   return true;
 }
 
+bool feature_values_set(const char* name, const char* channel, float value) {
+  return channel != nullptr && feature_values_set(name, value);
+}
+
 bool feature_values_get(size_t /*index*/, FeatureValue* /*value*/) {
   return false;
 }
@@ -172,7 +177,6 @@ size_t storage_set_uuid(const char* uuid) {
 }
 
 
-JsonDocument buildFeatures();
 void read_and_send_sen65_values();
 void send_online_status();
 extern JsonArray saved_features;

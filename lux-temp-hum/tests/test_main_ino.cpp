@@ -17,6 +17,7 @@
 // secrets.h must come before any firmware header that uses SSL/MANUFACTURER/MODEL.
 #include "config.h"
 #include "secrets.h"
+#include "device_features.h"
 
 // Headers from the firmware (needed for function signatures only).
 #include <HomeAnthillCore.h>
@@ -153,6 +154,10 @@ bool feature_values_set(const char* name, float value) {
   return true;
 }
 
+bool feature_values_set(const char* name, const char* channel, float value) {
+  return channel != nullptr && feature_values_set(name, value);
+}
+
 bool feature_values_get(size_t /*index*/, FeatureValue* /*value*/) {
   return false;
 }
@@ -184,8 +189,6 @@ size_t storage_set_uuid(const char* uuid) {
 // They have no header — declarations here match the definitions in the .ino.
 // =============================================================================
 
-bool         get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name);
-JsonDocument buildFeatures();
 void         read_and_send_sht45_value();
 void         read_and_send_light_value();
 void         send_online_status();
@@ -221,21 +224,24 @@ protected:
   void addFeature(const char* name, const char* uuid) {
     JsonObject f = saved_features.add<JsonObject>();
     f["name"] = name;
+    if (strcmp(name, "online") == 0) {
+      f["channel"] = ha::CHN_ONLINE;
+    }
     if (strcmp(name, "light") == 0) {
-      f["channel"] = "tsl2591Light";
+      f["channel"] = CHN_LIGHT;
     }
     if (strcmp(name, "humidity") == 0) {
-      f["channel"] = "sht45Humidity";
+      f["channel"] = CHN_HUM;
     }
     if (strcmp(name, "temperature") == 0) {
-      f["channel"] = "sht45Temperature";
+      f["channel"] = CHN_TEMP;
     }
     f["uuid"] = uuid;
   }
 };
 
 // =============================================================================
-// get_feature_uuid_by_name
+// Feature UUID lookup
 // =============================================================================
 
 TEST_F(MainInoTest, ResolvesRepeatedTemperatureFeaturesByChannel) {
@@ -250,7 +256,7 @@ TEST_F(MainInoTest, ResolvesRepeatedTemperatureFeaturesByChannel) {
   EXPECT_STREQ(uuid, "ambient-uuid");
   EXPECT_FALSE(ha::get_feature_uuid_by_channel(features, "temperature", "missing", uuid, sizeof(uuid)));
 
-  features[0]["channel"] = "sht45Temperature";
+  features[0]["channel"] = CHN_TEMP;
   EXPECT_FALSE(ha::get_feature_uuid_by_channel(features, "temperature", "sht45Temperature", uuid, sizeof(uuid)));
   features[0].as<JsonObject>().remove("channel");
   features[1].as<JsonObject>().remove("channel");
@@ -258,58 +264,6 @@ TEST_F(MainInoTest, ResolvesRepeatedTemperatureFeaturesByChannel) {
   features.remove(0);
   EXPECT_FALSE(ha::get_feature_uuid_by_channel(features, "temperature", "sht45Temperature", uuid, sizeof(uuid)));
   EXPECT_STREQ(uuid, "");
-}
-
-TEST_F(MainInoTest, GetFeatureUuidByNameFindsMatchingFeature) {
-  addFeature("temperature", "temp-uuid-0000-0000-000000000001");
-  addFeature("humidity",    "hum-uuid-0000-0000-000000000002");
-
-  char buf[37] = {};
-  EXPECT_TRUE(get_feature_uuid_by_name(buf, sizeof(buf), "temperature"));
-  EXPECT_STREQ(buf, "temp-uuid-0000-0000-000000000001");
-
-  EXPECT_TRUE(get_feature_uuid_by_name(buf, sizeof(buf), "humidity"));
-  EXPECT_STREQ(buf, "hum-uuid-0000-0000-000000000002");
-}
-
-TEST_F(MainInoTest, GetFeatureUuidByNameReturnsFalseWhenNotFound) {
-  addFeature("temperature", "temp-uuid-0000-0000-000000000001");
-
-  char buf[37] = {};
-  bool found = get_feature_uuid_by_name(buf, sizeof(buf), "light");
-  EXPECT_FALSE(found);
-  EXPECT_STREQ(buf, "");
-}
-
-TEST_F(MainInoTest, GetFeatureUuidByNameReturnsFalseOnEmptyFeatures) {
-  char buf[37] = {};
-  EXPECT_FALSE(get_feature_uuid_by_name(buf, sizeof(buf), "temperature"));
-  EXPECT_STREQ(buf, "");
-}
-
-TEST_F(MainInoTest, GetFeatureUuidByNameSkipsEntriesWithNullFields) {
-  // Entry missing uuid — should be skipped.
-  JsonObject bad = saved_features.add<JsonObject>();
-  bad["name"] = "temperature";
-  // no "uuid" field → getFeatureUuidByName treats it as null
-
-  addFeature("humidity", "hum-uuid-0000-0000-000000000002");
-
-  char buf[37] = {};
-  // temperature has no uuid → skipped → not found
-  EXPECT_FALSE(get_feature_uuid_by_name(buf, sizeof(buf), "temperature"));
-  // humidity is fine
-  EXPECT_TRUE(get_feature_uuid_by_name(buf, sizeof(buf), "humidity"));
-}
-
-TEST_F(MainInoTest, GetFeatureUuidByNameTruncatesUuidToBufferSize) {
-  addFeature("temperature", "temp-uuid-0000-0000-000000000001");
-
-  char buf[5] = {};
-  get_feature_uuid_by_name(buf, sizeof(buf), "temperature");
-  // Buffer of 5: 4 chars + null terminator.
-  EXPECT_EQ(buf[sizeof(buf) - 1], '\0');
-  EXPECT_EQ(strnlen(buf, sizeof(buf)), 4u);
 }
 
 // =============================================================================
@@ -325,6 +279,7 @@ TEST_F(MainInoTest, BuildFeaturesReturnsFourFeatures) {
   EXPECT_STREQ(arr[1]["name"].as<const char*>(), "humidity");
   EXPECT_STREQ(arr[2]["name"].as<const char*>(), "light");
   EXPECT_STREQ(arr[3]["name"].as<const char*>(), "online");
+  EXPECT_STREQ(arr[3]["channel"].as<const char*>(), "online");
 }
 
 TEST_F(MainInoTest, BuildFeaturesHasCorrectFieldsPerEntry) {
@@ -413,8 +368,11 @@ TEST_F(MainInoTest, SendOnlineStatusPublishesWhenFeatureFound) {
   EXPECT_FLOAT_EQ(FeatureValueCapture::instance().set_calls[0].value, 1.0f);
 }
 
-TEST_F(MainInoTest, SendOnlineStatusSkipsPublishWhenFeatureNotFound) {
+TEST_F(MainInoTest, SendOnlineStatusSkipsPublishWhenChannelDoesNotMatch) {
   strncpy(saved_device_uuid, "device-uuid-test-0000-000000000000", 36);
+
+  addFeature("online", "wrong-channel-uuid");
+  saved_features[0]["channel"] = "otherHeartbeat";
 
   send_online_status();
 

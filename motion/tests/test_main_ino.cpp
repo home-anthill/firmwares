@@ -17,6 +17,7 @@
 // secrets.h must come before any firmware header that uses SSL/MANUFACTURER/MODEL.
 #include "config.h"
 #include "secrets.h"
+#include "device_features.h"
 
 // Headers from the firmware (needed for function signatures only).
 #include <HomeAnthillCore.h>
@@ -178,6 +179,10 @@ bool feature_values_set(const char* name, float value) {
   return true;
 }
 
+bool feature_values_set(const char* name, const char* channel, float value) {
+  return channel != nullptr && feature_values_set(name, value);
+}
+
 bool feature_values_get(size_t /*index*/, FeatureValue* /*value*/) {
   return false;
 }
@@ -209,8 +214,6 @@ size_t storage_set_uuid(const char* uuid) {
 // They have no header — declarations here match the definitions in the .ino.
 // =============================================================================
 
-bool         get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name);
-JsonDocument buildFeatures();
 void         read_and_send_motion_value();
 void         send_online_status();
 void         alarms_init();
@@ -245,63 +248,15 @@ protected:
   void addFeature(const char* name, const char* uuid) {
     JsonObject f = saved_features.add<JsonObject>();
     f["name"] = name;
+    if (strcmp(name, "online") == 0) {
+      f["channel"] = ha::CHN_ONLINE;
+    }
     if (strcmp(name, "motion") == 0) {
-      f["channel"] = "motionSensor";
+      f["channel"] = CHN_MOTION;
     }
     f["uuid"] = uuid;
   }
 };
-
-// =============================================================================
-// get_feature_uuid_by_name
-// =============================================================================
-
-TEST_F(MainInoTest, GetFeatureUuidByNameFindsMatchingFeature) {
-  addFeature("online", "on-uuid-0000-0000-000000000001");
-  addFeature("motion",     "mo-uuid-0000-0000-000000000002");
-
-  char buf[37] = {};
-  EXPECT_TRUE(get_feature_uuid_by_name(buf, sizeof(buf), "online"));
-  EXPECT_STREQ(buf, "on-uuid-0000-0000-000000000001");
-
-  EXPECT_TRUE(get_feature_uuid_by_name(buf, sizeof(buf), "motion"));
-  EXPECT_STREQ(buf, "mo-uuid-0000-0000-000000000002");
-}
-
-TEST_F(MainInoTest, GetFeatureUuidByNameReturnsFalseWhenNotFound) {
-  addFeature("online", "on-uuid-0000-0000-000000000001");
-
-  char buf[37] = {};
-  EXPECT_FALSE(get_feature_uuid_by_name(buf, sizeof(buf), "temperature"));
-  EXPECT_STREQ(buf, "");
-}
-
-TEST_F(MainInoTest, GetFeatureUuidByNameReturnsFalseOnEmptyFeatures) {
-  char buf[37] = {};
-  EXPECT_FALSE(get_feature_uuid_by_name(buf, sizeof(buf), "online"));
-  EXPECT_STREQ(buf, "");
-}
-
-TEST_F(MainInoTest, GetFeatureUuidByNameSkipsEntriesWithNullFields) {
-  JsonObject bad = saved_features.add<JsonObject>();
-  bad["name"] = "online";
-  // no "uuid" field → skipped
-
-  addFeature("motion", "mo-uuid-0000-0000-000000000002");
-
-  char buf[37] = {};
-  EXPECT_FALSE(get_feature_uuid_by_name(buf, sizeof(buf), "online"));
-  EXPECT_TRUE(get_feature_uuid_by_name(buf, sizeof(buf), "motion"));
-}
-
-TEST_F(MainInoTest, GetFeatureUuidByNameTruncatesUuidToBufferSize) {
-  addFeature("online", "on-uuid-0000-0000-000000000001");
-
-  char buf[5] = {};
-  get_feature_uuid_by_name(buf, sizeof(buf), "online");
-  EXPECT_EQ(buf[sizeof(buf) - 1], '\0');
-  EXPECT_EQ(strnlen(buf, sizeof(buf)), 4u);
-}
 
 // =============================================================================
 // buildFeatures

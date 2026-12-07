@@ -12,13 +12,16 @@
 // must be the first, before any internal include
 #include "config.h"
 #include "secrets.h"
+#include "device_features.h"
 
-// include all local files
+// HomeAnthill libraries
 #include <HomeAnthillCore.h>
 #include <HomeAnthillConfig.h>
-#include "temp_sensor.h"
 #include <HomeAnthillDisplay.h>
 #include <HomeAnthillDisplayConfig.h>
+
+// Device-specific headers
+#include "temp_sensor.h"
 
 #if SSL==true
 WiFiClientSecure wifi_client;
@@ -30,14 +33,12 @@ char mac_address[18];
 
 // private functions
 void mqtt_callback(char* topic, uint8_t* payload, unsigned int length);
-bool get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name);
 void read_and_send_temperature();
 void send_online_status();
 void alarms_init();
 void alarms_enable();
 void alarms_disable();
 void init_sensors();
-JsonDocument buildFeatures();
 
 // alarms used to periodically read values from sensors
 AlarmID_t alarm_temperature;
@@ -45,30 +46,9 @@ AlarmID_t alarm_online;
 
 // device_uuid global variable
 char saved_device_uuid[37];
-// feature channels
-constexpr char CHANNEL_MCP9601_TEMPERATURE[] = "mcp9601Temperature";
-constexpr char CHANNEL_MCP9601_STATUS[] = "mcp9601Status";
 // features array global variable
 JsonDocument doc_features;
 JsonArray saved_features = doc_features.to<JsonArray>();
-
-bool get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name) {
-  for (int i = 0; i < saved_features.size(); i++) {
-    JsonObject feature = saved_features[i];
-    const char* uuidval = feature["uuid"];
-    const char* nameval = feature["name"];
-    if (uuidval == nullptr || nameval == nullptr) {
-      continue;
-    }
-    if (strcmp(name, nameval) == 0) {
-      strncpy(featureUuid, uuidval, max_len - 1);
-      featureUuid[max_len - 1] = '\0';
-      return true;
-    }
-  }
-  featureUuid[0] = '\0';
-  return false;
-}
 
 static bool temperature_fault_timing = false;
 static unsigned long temperature_fault_started_at = 0;
@@ -112,9 +92,9 @@ void read_and_send_temperature() {
   }
 
   Serial.printf("temperatureStatus: %d\n", static_cast<int>(error));
-  feature_values_set("temperatureStatus", error);
+  feature_values_set("temperatureStatus", CHN_TEMP_STATUS, error);
   char status_feature_uuid[37];
-  if (ha::get_feature_uuid_by_channel(saved_features, "temperatureStatus", CHANNEL_MCP9601_STATUS, status_feature_uuid, sizeof(status_feature_uuid))) {
+  if (ha::get_feature_uuid_by_channel(saved_features, "temperatureStatus", CHN_TEMP_STATUS, status_feature_uuid, sizeof(status_feature_uuid))) {
     if (status_changed) {
       ha::mqtt_notify_value(saved_device_uuid, status_feature_uuid, "temperatureStatus", error, mqtt_config, false, "temperature-status");
     }
@@ -133,10 +113,10 @@ void read_and_send_temperature() {
   if (error != TEMP_SENSOR_OK || !isfinite(value)) {
     return;
   }
-  feature_values_set("temperature", value);
+  feature_values_set("temperature", CHN_TEMP, value);
 #if ONLINE_FEATURES_ENABLED
   char feature_uuid[37];
-  if (ha::get_feature_uuid_by_channel(saved_features, "temperature", CHANNEL_MCP9601_TEMPERATURE, feature_uuid, sizeof(feature_uuid))) {
+  if (ha::get_feature_uuid_by_channel(saved_features, "temperature", CHN_TEMP, feature_uuid, sizeof(feature_uuid))) {
     ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "temperature", value, mqtt_config);
   }
 #endif
@@ -147,7 +127,7 @@ void send_online_status() {
   const char* feature_name = "online";
   feature_values_set(feature_name, 1);
   char feature_uuid[37];
-  if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), feature_name)) {
+  if (ha::get_feature_uuid_by_channel(saved_features, feature_name, ha::CHN_ONLINE, feature_uuid, sizeof(feature_uuid))) {
     ha::mqtt_notify_value(saved_device_uuid, feature_uuid, feature_name, 1, mqtt_config);
   } else {
     Serial.println("send_online_status - feature uuid not found for online");
@@ -195,48 +175,6 @@ void init_sensors() {
 void mqtt_callback(char* topic, uint8_t* payload, unsigned int length) {
   Serial.println("mqtt_callback - called");
   // not used for this sensor device
-}
-
-JsonDocument buildFeatures() {
-  JsonDocument root;
-  JsonArray array = root.to<JsonArray>();
-
-  JsonObject temperature = array.add<JsonObject>();
-  temperature["type"] = "sensor";
-  temperature["name"] = "temperature";
-  // temperature["displayName"] = "temperature";
-  temperature["channel"] = CHANNEL_MCP9601_TEMPERATURE;
-  temperature["enable"] = true;
-  temperature["order"] = 1;
-  temperature["unit"] = "°C";
-  // Use the same probe limits for registration and reading validation.
-  temperature["spec"]["format"] = "float";
-  temperature["spec"]["min"] = THERMOCOUPLE_MIN_C;
-  temperature["spec"]["max"] = THERMOCOUPLE_MAX_C;
-  temperature["spec"]["step"] = 0.0625;
-
-  JsonObject temperature_status = array.add<JsonObject>();
-  temperature_status["type"] = "sensor";
-  temperature_status["name"] = "temperatureStatus";
-  // temperature_status["displayName"] = "temperatureStatus";
-  temperature_status["channel"] = CHANNEL_MCP9601_STATUS;
-  temperature_status["enable"] = true;
-  temperature_status["order"] = 2;
-  temperature_status["unit"] = "-";
-  temperature_status["spec"]["format"] = "int";
-  temperature_status["spec"]["min"] = 0;
-  temperature_status["spec"]["max"] = 7;
-  temperature_status["spec"]["step"] = 1;
-
-  JsonObject online = array.add<JsonObject>();
-  online["type"] = "sensor";
-  online["name"] = "online";
-  online["enable"] = true;
-  online["order"] = 3;
-  online["unit"] = "-";
-  online["spec"]["format"] = "bool";
-
-  return root;
 }
 
 void setup() {

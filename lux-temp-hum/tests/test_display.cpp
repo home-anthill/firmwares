@@ -242,6 +242,24 @@ TEST_F(DisplayTest, ButtonPressAdvancesThroughAvailableFeatureValuesAndWraps) {
   EXPECT_EQ(DisplayMockState::instance().prints[5], std::string("23.5 \xF8""C"));
 }
 
+TEST_F(DisplayTest, RendersDistinctTitlesForSameNameReadings) {
+  initDisplayForUpdate();
+  addFeatureValue(0, "temperature", "C", 22.0f, true);
+  addFeatureValue(1, "temperature", "C", 65.0f, true);
+  strcpy(g_feature_values[0].display_name, "Ambient");
+  strcpy(g_feature_values[1].display_name, "hotSide");
+
+  pressButtonFor(100);
+  pressButtonFor(100);
+
+  const auto& prints = DisplayMockState::instance().prints;
+  ASSERT_GE(prints.size(), 4u);
+  EXPECT_EQ(prints[0], "Ambient");
+  EXPECT_EQ(prints[1], "22.0 C");
+  EXPECT_EQ(prints[2], "hotSide");
+  EXPECT_EQ(prints[3], "65.0 C");
+}
+
 TEST_F(DisplayTest, UpdateDisplayDoesNothingWhenDisplayIsDisabled) {
   initDisplayForUpdate();
   ha::display_set_available_for_test(false);

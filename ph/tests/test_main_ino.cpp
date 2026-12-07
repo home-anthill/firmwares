@@ -17,6 +17,7 @@
 // secrets.h must come before any firmware header that uses SSL/MANUFACTURER/MODEL.
 #include "connectivity_config.h"
 #include "secrets.h"
+#include "device_features.h"
 
 // Headers from the firmware (needed for function signatures only).
 #include <HomeAnthillCore.h>
@@ -171,6 +172,10 @@ bool feature_values_set(const char* name, float value) {
   return true;
 }
 
+bool feature_values_set(const char* name, const char* channel, float value) {
+  return channel != nullptr && feature_values_set(name, value);
+}
+
 bool feature_values_get(size_t /*index*/, FeatureValue* /*value*/) {
   return false;
 }
@@ -182,12 +187,13 @@ void storage_get_features(JsonArray features) {
   if (g_have_stored_features) {
     JsonObject ph = features.add<JsonObject>();
     ph["name"] = "ph";
-    ph["channel"] = "phProbe";
+    ph["channel"] = CHN_PH;
     ph["type"] = "sensor";
     ph["unit"] = "pH";
     ph["uuid"] = "ph-feature";
     JsonObject online = features.add<JsonObject>();
     online["name"] = "online";
+    online["channel"] = ha::CHN_ONLINE;
     online["type"] = "sensor";
     online["uuid"] = "online-feature";
   }
@@ -217,8 +223,6 @@ size_t storage_set_uuid(const char* uuid) {
 // They have no header — declarations here match the definitions in the .ino.
 // =============================================================================
 
-bool         get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name);
-JsonDocument buildFeatures();
 void         read_and_send_ph_value();
 void publish_initial_values();
 void alarms_init();
@@ -275,8 +279,11 @@ protected:
   void addFeature(const char* name, const char* uuid) {
     JsonObject f = saved_features.add<JsonObject>();
     f["name"] = name;
+    if (strcmp(name, "online") == 0) {
+      f["channel"] = ha::CHN_ONLINE;
+    }
     if (strcmp(name, "ph") == 0) {
-      f["channel"] = "phProbe";
+      f["channel"] = CHN_PH;
     }
     f["uuid"] = uuid;
   }

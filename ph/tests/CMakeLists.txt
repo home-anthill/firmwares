@@ -141,11 +141,12 @@ target_link_libraries(test_ph_sensor GTest::gtest_main)
 # <main-project-arduino-file>.ino is compiled as C++ (set_source_files_properties below).
 # All external dependencies (HomeAnthillCore networking and registration,
 # storage, ph_sensor, feature_values) are replaced by stubs defined inside
-# test_main_ino.cpp itself, so no additional .cpp files are needed.
+# test_main_ino.cpp itself, with feature definitions linked from ../device_features.cpp.
 # setup() and loop() are tested against the mocked boundaries in both modes.
 # ---------------------------------------------------------------------------
 add_executable(test_main_ino
   test_main_ino.cpp
+  ../device_features.cpp
   main_ino_wrapper.cpp   # thin .cpp that #includes <main-project-arduino-file>.ino
 )
 
@@ -161,7 +162,7 @@ target_link_libraries(test_main_ino
 
 target_compile_definitions(test_main_ino PRIVATE TEST_ONLINE_FEATURES_ENABLED=true)
 
-add_executable(test_main_ino_offline test_main_ino.cpp main_ino_wrapper.cpp)
+add_executable(test_main_ino_offline test_main_ino.cpp main_ino_wrapper.cpp ../device_features.cpp)
 target_include_directories(test_main_ino_offline PRIVATE mocks ..)
 target_compile_definitions(test_main_ino_offline PRIVATE TEST_ONLINE_FEATURES_ENABLED=false)
 target_link_libraries(test_main_ino_offline GTest::gtest_main ArduinoJson)

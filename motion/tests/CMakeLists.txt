@@ -153,11 +153,12 @@ target_link_libraries(test_motion_sensor
 # <main-project-arduino-file>.ino is compiled as C++ (set_source_files_properties below).
 # All external dependencies (HomeAnthillCore networking and registration,
 # storage, motion_sensor) are replaced by stubs defined
-# inside test_main_ino.cpp itself, so no additional .cpp files are needed.
+# inside test_main_ino.cpp itself, with feature definitions linked from ../device_features.cpp.
 # setup() and loop() compile and link but are never called by the tests.
 # ---------------------------------------------------------------------------
 add_executable(test_main_ino
   test_main_ino.cpp
+  ../device_features.cpp
   main_ino_wrapper.cpp   # thin .cpp that #includes <main-project-arduino-file>.ino
 )
 

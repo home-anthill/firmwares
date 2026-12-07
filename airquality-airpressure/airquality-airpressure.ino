@@ -14,14 +14,17 @@
 // must be the first, before any internal include
 #include "config.h"
 #include "secrets.h"
+#include "device_features.h"
 
-// include all local files
+// HomeAnthill libraries
 #include <HomeAnthillCore.h>
 #include <HomeAnthillConfig.h>
-#include "barometer_sensor.h"
-#include "co2_sensor.h"
 #include <HomeAnthillDisplay.h>
 #include <HomeAnthillDisplayConfig.h>
+
+// Device-specific headers
+#include "barometer_sensor.h"
+#include "co2_sensor.h"
 #include "display_policy.h"
 
 #if SSL==true
@@ -34,7 +37,6 @@ char mac_address[18];
 
 // private functions
 void mqtt_callback(char* topic, uint8_t* payload, unsigned int length);
-bool get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name);
 void read_and_send_barometer_value();
 void read_and_send_co2_value();
 void send_online_status();
@@ -43,7 +45,6 @@ void alarms_init();
 void alarms_enable();
 void alarms_disable();
 void init_sensors();
-JsonDocument buildFeatures();
 
 // alarms used to periodically read values from sensors
 AlarmID_t alarm_barometer;
@@ -52,34 +53,9 @@ AlarmID_t alarm_online;
 
 // device_uuid global variable
 char saved_device_uuid[37];
-// feature channels
-constexpr char CHANNEL_SCD43CO2[] = "scd43Co2";
-constexpr char CHANNEL_BME688PRESSURE[] = "bme688Pressure";
-constexpr char CHANNEL_BME688ALTITUDE[] = "bme688Altitude";
-constexpr char CHANNEL_BME688IAQ[] = "bme688Iaq";
-constexpr char CHANNEL_BME688VOC[] = "bme688Voc";
-constexpr char CHANNEL_BME688ECO2[] = "bme688Eco2";
 // features array global variable
 JsonDocument doc_features;
 JsonArray saved_features = doc_features.to<JsonArray>();
-
-bool get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name) {
-  for (int i = 0; i < saved_features.size(); i++) {
-    JsonObject feature = saved_features[i];
-    const char* uuidval = feature["uuid"];
-    const char* nameval = feature["name"];
-    if (uuidval == nullptr || nameval == nullptr) {
-      continue;
-    }
-    if (strcmp(name, nameval) == 0) {
-      strncpy(featureUuid, uuidval, max_len - 1);
-      featureUuid[max_len - 1] = '\0';
-      return true;
-    }
-  }
-  featureUuid[0] = '\0';
-  return false;
-}
 
 void read_and_send_barometer_value() {
   Serial.println("read_and_send_barometer_value - called");
@@ -88,10 +64,10 @@ void read_and_send_barometer_value() {
   if (!isnan(altitude)) {
     Serial.printf("read_and_send_barometer_value - altitude: %.2f m\n", altitude);
     const char* feature_name = "altitude";
-    feature_values_set(feature_name, altitude);
+    feature_values_set(feature_name, CHN_ALTITUDE, altitude);
 #if ONLINE_FEATURES_ENABLED
     char altitude_feature_uuid[37];
-    if (ha::get_feature_uuid_by_channel(saved_features, feature_name, CHANNEL_BME688ALTITUDE, altitude_feature_uuid, sizeof(altitude_feature_uuid))) {
+    if (ha::get_feature_uuid_by_channel(saved_features, feature_name, CHN_ALTITUDE, altitude_feature_uuid, sizeof(altitude_feature_uuid))) {
       ha::mqtt_notify_value(saved_device_uuid, altitude_feature_uuid, feature_name, altitude, mqtt_config);
     } else {
       Serial.println("read_and_send_barometer_value - feature uuid not found for altitude");
@@ -99,10 +75,10 @@ void read_and_send_barometer_value() {
 #endif
   }
   if (isfinite(reading.iaq)) {
-    feature_values_set("iaq", reading.iaq);
+    feature_values_set("iaq", CHN_IAQ, reading.iaq);
 #if ONLINE_FEATURES_ENABLED
     char feature_uuid[37];
-    if (ha::get_feature_uuid_by_channel(saved_features, "iaq", CHANNEL_BME688IAQ, feature_uuid, sizeof(feature_uuid))) {
+    if (ha::get_feature_uuid_by_channel(saved_features, "iaq", CHN_IAQ, feature_uuid, sizeof(feature_uuid))) {
       ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "iaq", reading.iaq, mqtt_config);
     } else {
       Serial.println("read_and_send_barometer_value - feature uuid not found for iaq");
@@ -110,10 +86,10 @@ void read_and_send_barometer_value() {
 #endif
   }
   if (isfinite(reading.voc)) {
-    feature_values_set("voc", reading.voc);
+    feature_values_set("voc", CHN_VOC, reading.voc);
 #if ONLINE_FEATURES_ENABLED
     char feature_uuid[37];
-    if (ha::get_feature_uuid_by_channel(saved_features, "voc", CHANNEL_BME688VOC, feature_uuid, sizeof(feature_uuid))) {
+    if (ha::get_feature_uuid_by_channel(saved_features, "voc", CHN_VOC, feature_uuid, sizeof(feature_uuid))) {
       ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "voc", reading.voc, mqtt_config);
     } else {
       Serial.println("read_and_send_barometer_value - feature uuid not found for voc");
@@ -121,10 +97,10 @@ void read_and_send_barometer_value() {
 #endif
   }
   if (isfinite(reading.eco2)) {
-    feature_values_set("eco2", reading.eco2);
+    feature_values_set("eco2", CHN_ECO2, reading.eco2);
 #if ONLINE_FEATURES_ENABLED
     char feature_uuid[37];
-    if (ha::get_feature_uuid_by_channel(saved_features, "eco2", CHANNEL_BME688ECO2, feature_uuid, sizeof(feature_uuid))) {
+    if (ha::get_feature_uuid_by_channel(saved_features, "eco2", CHN_ECO2, feature_uuid, sizeof(feature_uuid))) {
       ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "eco2", reading.eco2, mqtt_config);
     } else {
       Serial.println("read_and_send_barometer_value - feature uuid not found for eco2");
@@ -135,12 +111,11 @@ void read_and_send_barometer_value() {
   if (!isnan(airpressure)) {
     Serial.printf("read_and_send_barometer_value - airpressure: %.2f hPa\n", airpressure);
     const char* feature_name = "airpressure";
-    feature_values_set(feature_name, airpressure);
+    feature_values_set(feature_name, CHN_AIRPRESSURE, airpressure);
 #if ONLINE_FEATURES_ENABLED
     char airpressure_feature_uuid[37];
-    if (ha::get_feature_uuid_by_channel(saved_features, feature_name, CHANNEL_BME688PRESSURE, airpressure_feature_uuid, sizeof(airpressure_feature_uuid))) {
-      ha::mqtt_notify_value(saved_device_uuid, airpressure_feature_uuid, feature_name, airpressure,
-                                 mqtt_config);
+    if (ha::get_feature_uuid_by_channel(saved_features, feature_name, CHN_AIRPRESSURE, airpressure_feature_uuid, sizeof(airpressure_feature_uuid))) {
+      ha::mqtt_notify_value(saved_device_uuid, airpressure_feature_uuid, feature_name, airpressure, mqtt_config);
     } else {
       Serial.println("read_and_send_barometer_value - feature uuid not found for airpressure");
     }
@@ -153,10 +128,10 @@ void read_and_send_co2_value() {
   if (!isfinite(value)) {
     return;
   }
-  feature_values_set("co2", value);
+  feature_values_set("co2", CHN_CO2, value);
 #if ONLINE_FEATURES_ENABLED
   char feature_uuid[37];
-  if (ha::get_feature_uuid_by_channel(saved_features, "co2", CHANNEL_SCD43CO2, feature_uuid, sizeof(feature_uuid))) {
+  if (ha::get_feature_uuid_by_channel(saved_features, "co2", CHN_CO2, feature_uuid, sizeof(feature_uuid))) {
     ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "co2", value, mqtt_config);
   } else {
     Serial.println("read_and_send_co2_value - feature uuid not found for co2");
@@ -169,7 +144,7 @@ void send_online_status() {
   const char* feature_name = "online";
   feature_values_set(feature_name, 1);
   char feature_uuid[37];
-  if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), feature_name)) {
+  if (ha::get_feature_uuid_by_channel(saved_features, feature_name, ha::CHN_ONLINE, feature_uuid, sizeof(feature_uuid))) {
     ha::mqtt_notify_value(saved_device_uuid, feature_uuid, feature_name, 1, mqtt_config);
   } else {
     Serial.println("send_online_status - feature uuid not found for online");
@@ -220,106 +195,6 @@ void init_sensors() {
 void mqtt_callback(char* topic, uint8_t* payload, unsigned int length) {
   Serial.println("mqtt_callback - called");
   // not used for this sensor device
-}
-
-JsonDocument buildFeatures() {
-  JsonDocument root;
-  JsonArray array = root.to<JsonArray>();
-
-  JsonObject co2 = array.add<JsonObject>();
-  co2["type"] = "sensor";
-  co2["name"] = "co2";
-  // co2["displayName"] = "co2";
-  co2["channel"] = CHANNEL_SCD43CO2;
-  co2["enable"] = true;
-  co2["order"] = 1;
-  co2["unit"] = "ppm";
-  JsonObject co2Spec = co2["spec"].to<JsonObject>();
-  co2Spec["format"] = "int";
-  co2Spec["min"] = 0;
-  co2Spec["max"] = 40000;
-  co2Spec["step"] = 1;
-
-  JsonObject airpressure = array.add<JsonObject>();
-  airpressure["type"] = "sensor";
-  airpressure["name"] = "airpressure";
-  // airpressure["displayName"] = "airpressure";
-  airpressure["channel"] = CHANNEL_BME688PRESSURE;
-  airpressure["enable"] = true;
-  airpressure["order"] = 2;
-  airpressure["unit"] = "hPa";
-  JsonObject airpressureSpec = airpressure["spec"].to<JsonObject>();
-  airpressureSpec["format"] = "float";
-  airpressureSpec["min"] = 300;
-  airpressureSpec["max"] = 1100;
-  airpressureSpec["step"] = 0.01;
-
-  JsonObject altitude = array.add<JsonObject>();
-  altitude["type"] = "sensor";
-  altitude["name"] = "altitude";
-  // altitude["displayName"] = "altitude";
-  altitude["channel"] = CHANNEL_BME688ALTITUDE;
-  altitude["enable"] = true;
-  altitude["order"] = 3;
-  altitude["unit"] = "m";
-  JsonObject altitudeSpec = altitude["spec"].to<JsonObject>();
-  altitudeSpec["format"] = "float";
-  altitudeSpec["min"] = -1000;
-  altitudeSpec["max"] = 10000;
-  altitudeSpec["step"] = 0.5;
-
-  JsonObject iaq = array.add<JsonObject>();
-  iaq["type"] = "sensor";
-  iaq["name"] = "iaq";
-  // iaq["displayName"] = "iaq";
-  iaq["channel"] = CHANNEL_BME688IAQ;
-  iaq["enable"] = true;
-  iaq["order"] = 4;
-  iaq["unit"] = "IAQ";
-  JsonObject iaqSpec = iaq["spec"].to<JsonObject>();
-  iaqSpec["format"] = "float";
-  iaqSpec["min"] = 0;
-  iaqSpec["max"] = 500;
-  iaqSpec["step"] = 1;
-
-  JsonObject voc = array.add<JsonObject>();
-  voc["type"] = "sensor";
-  voc["name"] = "voc";
-  // voc["displayName"] = "voc";
-  voc["channel"] = CHANNEL_BME688VOC;
-  voc["enable"] = true;
-  voc["order"] = 5;
-  voc["unit"] = "ppm";
-  JsonObject vocSpec = voc["spec"].to<JsonObject>();
-  vocSpec["format"] = "float";
-  vocSpec["min"] = 0;
-  vocSpec["max"] = 1000;
-  vocSpec["step"] = 0.001;
-
-  JsonObject eco2 = array.add<JsonObject>();
-  eco2["type"] = "sensor";
-  eco2["name"] = "eco2";
-  // eco2["displayName"] = "eco2";
-  eco2["channel"] = CHANNEL_BME688ECO2;
-  eco2["enable"] = true;
-  eco2["order"] = 6;
-  eco2["unit"] = "ppm";
-  JsonObject eco2Spec = eco2["spec"].to<JsonObject>();
-  eco2Spec["format"] = "float";
-  eco2Spec["min"] = 0;
-  eco2Spec["max"] = 40000;
-  eco2Spec["step"] = 1;
-
-  JsonObject online = array.add<JsonObject>();
-  online["type"] = "sensor";
-  online["name"] = "online";
-  online["enable"] = true;
-  online["order"] = 7;
-  online["unit"] = "-";
-  JsonObject onlineSpec = online["spec"].to<JsonObject>();
-  onlineSpec["format"] = "bool";
-
-  return root;
 }
 
 void setup() {

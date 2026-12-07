@@ -114,3 +114,34 @@ TEST_F(FeatureValuesTest, InitSkipsOnlineFeature) {
   EXPECT_EQ(feature_values_count(), 3u);
   EXPECT_FALSE(feature_values_set("online", 1.0f));
 }
+
+TEST_F(FeatureValuesTest, RepeatedTemperaturesKeepIndependentValuesAndDisplayOrder) {
+  JsonDocument doc;
+  ASSERT_FALSE(deserializeJson(doc, R"([
+    {"name":"temperature","channel":"hotSide","order":3,"uuid":"hot-uuid"},
+    {"name":"temperature","channel":"ambient","order":1,"displayName":"Ambient"},
+    {"name":"temperature","channel":"coldSide","order":4,"displayName":"temperature"},
+    {"name":"temperature","channel":"thermocouple","order":2}
+  ])"));
+  ha::feature_values_init(doc.as<JsonArray>(), false);
+
+  EXPECT_TRUE(feature_values_set("temperature", "coldSide", 8.0f));
+  EXPECT_TRUE(feature_values_set("temperature", "ambient", 22.0f));
+  EXPECT_TRUE(feature_values_set_by_uuid("temperature", "hot-uuid", 65.0f));
+  EXPECT_TRUE(feature_values_set("temperature", "thermocouple", 90.0f));
+  EXPECT_FALSE(feature_values_set("temperature", 99.0f));
+  EXPECT_FALSE(feature_values_set("temperature", "missing", 99.0f));
+  EXPECT_FALSE(feature_values_set_by_uuid("temperature", "missing-uuid", 99.0f));
+
+  const char* labels[] = {"Ambient", "thermocouple", "hotSide", "coldSide"};
+  const float readings[] = {22.0f, 90.0f, 65.0f, 8.0f};
+  ASSERT_EQ(feature_values_count(), 4u);
+  for (size_t i = 0; i < feature_values_count(); ++i) {
+    FeatureValue entry = {};
+    ASSERT_TRUE(feature_values_get(i, &entry));
+    EXPECT_STREQ(entry.name, "temperature");
+    EXPECT_STREQ(entry.display_name, labels[i]);
+    EXPECT_TRUE(entry.has_value);
+    EXPECT_FLOAT_EQ(entry.value, readings[i]);
+  }
+}

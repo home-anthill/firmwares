@@ -11,13 +11,16 @@
 // must be the first, before any internal include
 #include "config.h"
 #include "secrets.h"
+#include "device_features.h"
 
-// include all local files
+// HomeAnthill libraries
 #include <HomeAnthillCore.h>
 #include <HomeAnthillConfig.h>
-#include "motion_sensor.h"
 #include <HomeAnthillDisplay.h>
 #include <HomeAnthillDisplayConfig.h>
+
+// Device-specific headers
+#include "motion_sensor.h"
 #include "display_policy.h"
 
 #if SSL==true
@@ -30,14 +33,12 @@ char mac_address[18];
 
 // private functions
 void mqtt_callback(char* topic, uint8_t* payload, unsigned int length);
-bool get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name);
 void read_and_send_motion_value();
 void send_online_status();
 void alarms_init();
 void alarms_enable();
 void alarms_disable();
 void init_sensors();
-JsonDocument buildFeatures();
 
 // alarms used to periodically read values from sensors
 AlarmID_t alarm_motion;
@@ -45,29 +46,9 @@ AlarmID_t alarm_online;
 
 // device_uuid global variable
 char saved_device_uuid[37];
-// feature channels
-constexpr char CHANNEL_MOTION_SENSOR[] = "motionSensor";
 // features array global variable
 JsonDocument doc_features;
 JsonArray saved_features = doc_features.to<JsonArray>();
-
-bool get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name) {
-  for (int i = 0; i < saved_features.size(); i++) {
-    JsonObject feature = saved_features[i];
-    const char* uuidval = feature["uuid"];
-    const char* nameval = feature["name"];
-    if (uuidval == nullptr || nameval == nullptr) {
-      continue;
-    }
-    if (strcmp(name, nameval) == 0) {
-      strncpy(featureUuid, uuidval, max_len - 1);
-      featureUuid[max_len - 1] = '\0';
-      return true;
-    }
-  }
-  featureUuid[0] = '\0';
-  return false;
-}
 
 void read_and_send_motion_value() {
   Serial.println("read_and_send_motion_value - called");
@@ -77,10 +58,10 @@ void read_and_send_motion_value() {
   // notifiy only if the value is changed to prevent useless notifications
   if (pre_value != new_value) {
     const char* feature_name = "motion";
-    feature_values_set(feature_name, new_value);
+    feature_values_set(feature_name, CHN_MOTION, new_value);
 #if ONLINE_FEATURES_ENABLED
     char feature_uuid[37];
-    if (ha::get_feature_uuid_by_channel(saved_features, feature_name, CHANNEL_MOTION_SENSOR, feature_uuid, sizeof(feature_uuid))) {
+    if (ha::get_feature_uuid_by_channel(saved_features, feature_name, CHN_MOTION, feature_uuid, sizeof(feature_uuid))) {
       ha::mqtt_notify_value(saved_device_uuid, feature_uuid, feature_name, new_value, mqtt_config, true);
       if (new_value == 1) {
         ha::mqtt_notify_alarm(saved_device_uuid, feature_uuid, feature_name, "motion", new_value, mqtt_config, true);
@@ -97,7 +78,7 @@ void send_online_status() {
   const char* feature_name = "online";
   feature_values_set(feature_name, 1);
   char feature_uuid[37];
-  if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), feature_name)) {
+  if (ha::get_feature_uuid_by_channel(saved_features, feature_name, ha::CHN_ONLINE, feature_uuid, sizeof(feature_uuid))) {
     ha::mqtt_notify_value(saved_device_uuid, feature_uuid, feature_name, 1, mqtt_config);
   } else {
     Serial.println("send_online_status - feature uuid not found for online");
@@ -143,33 +124,6 @@ void mqtt_callback(char* topic, uint8_t* payload, unsigned int length) {
   Serial.println("mqtt_callback - called");
   ha::display_sleep_for(30000);
   // not used for this sensor device
-}
-
-JsonDocument buildFeatures() {
-  JsonDocument root;
-  JsonArray array = root.to<JsonArray>();
-
-  JsonObject motion = array.add<JsonObject>();
-  motion["type"] = "sensor";
-  motion["name"] = "motion";
-  // motion["displayName"] = "motion";
-  motion["channel"] = CHANNEL_MOTION_SENSOR;
-  motion["enable"] = true;
-  motion["order"] = 1;
-  motion["unit"] = "-";
-  JsonObject motionSpec = motion["spec"].to<JsonObject>();
-  motionSpec["format"] = "bool";
-
-  JsonObject online = array.add<JsonObject>();
-  online["type"] = "sensor";
-  online["name"] = "online";
-  online["enable"] = true;
-  online["order"] = 2;
-  online["unit"] = "-";
-  JsonObject onlineSpec = online["spec"].to<JsonObject>();
-  onlineSpec["format"] = "bool";
-
-  return root;
 }
 
 void setup() {

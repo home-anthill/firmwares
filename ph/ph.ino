@@ -12,13 +12,16 @@
 // must be the first, before any internal include
 #include "config.h"
 #include "secrets.h"
+#include "device_features.h"
 
-// include all local files
+// HomeAnthill libraries
 #include <HomeAnthillCore.h>
 #include <HomeAnthillConfig.h>
-#include "ph_sensor.h"
 #include <HomeAnthillDisplay.h>
 #include <HomeAnthillDisplayConfig.h>
+
+// Device-specific headers
+#include "ph_sensor.h"
 
 #if SSL==true
 WiFiClientSecure wifi_client;
@@ -30,14 +33,12 @@ char mac_address[18];
 
 // private functions
 void mqtt_callback(char* topic, uint8_t* payload, unsigned int length);
-bool get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name);
 void read_and_send_ph_value();
 void send_online_status();
 void alarms_init();
 void alarms_enable();
 void alarms_disable();
 void init_sensors();
-JsonDocument buildFeatures();
 
 // alarms used to periodically read values from sensors
 AlarmID_t alarm_ph;
@@ -45,29 +46,9 @@ AlarmID_t alarm_online;
 
 // device_uuid global variable
 char saved_device_uuid[37];
-// feature channels
-constexpr char CHANNEL_PH_PROBE[] = "phProbe";
 // features array global variable
 JsonDocument doc_features;
 JsonArray saved_features = doc_features.to<JsonArray>();
-
-bool get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name) {
-  for (int i = 0; i < saved_features.size(); i++) {
-    JsonObject feature = saved_features[i];
-    const char* uuidval = feature["uuid"];
-    const char* nameval = feature["name"];
-    if (uuidval == nullptr || nameval == nullptr) {
-      continue;
-    }
-    if (strcmp(name, nameval) == 0) {
-      strncpy(featureUuid, uuidval, max_len - 1);
-      featureUuid[max_len - 1] = '\0';
-      return true;
-    }
-  }
-  featureUuid[0] = '\0';
-  return false;
-}
 
 void read_and_send_ph_value() {
   const PhReading reading = ph_read();
@@ -75,10 +56,10 @@ void read_and_send_ph_value() {
     Serial.println("read_and_send_ph_value - no valid calibrated measurement");
     return;
   }
-  feature_values_set("ph", reading.ph);
+  feature_values_set("ph", CHN_PH, reading.ph);
 #if ONLINE_FEATURES_ENABLED
   char feature_uuid[37];
-  if (ha::get_feature_uuid_by_channel(saved_features, "ph", CHANNEL_PH_PROBE, feature_uuid, sizeof(feature_uuid))) {
+  if (ha::get_feature_uuid_by_channel(saved_features, "ph", CHN_PH, feature_uuid, sizeof(feature_uuid))) {
     ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "ph", reading.ph, mqtt_config);
   }
 #endif
@@ -89,7 +70,7 @@ void send_online_status() {
   const char* feature_name = "online";
   feature_values_set(feature_name, 1);
   char feature_uuid[37];
-  if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), feature_name)) {
+  if (ha::get_feature_uuid_by_channel(saved_features, feature_name, ha::CHN_ONLINE, feature_uuid, sizeof(feature_uuid))) {
     ha::mqtt_notify_value(saved_device_uuid, feature_uuid, feature_name, 1, mqtt_config);
   } else {
     Serial.println("send_online_status - feature uuid not found for online");
@@ -134,36 +115,6 @@ void init_sensors() {
 void mqtt_callback(char* topic, uint8_t* payload, unsigned int length) {
   Serial.println("mqtt_callback - called");
   // not used for this sensor device
-}
-
-JsonDocument buildFeatures() {
-  JsonDocument root;
-  JsonArray array = root.to<JsonArray>();
-
-  JsonObject ph = array.add<JsonObject>();
-  ph["type"] = "sensor";
-  ph["name"] = "ph";
-  // ph["displayName"] = "ph";
-  ph["channel"] = CHANNEL_PH_PROBE;
-  ph["enable"] = true;
-  ph["order"] = 1;
-  ph["unit"] = "pH";
-  JsonObject phSpec = ph["spec"].to<JsonObject>();
-  phSpec["format"] = "float";
-  phSpec["min"] = 0;
-  phSpec["max"] = 14;
-  phSpec["step"] = 0.01;
-
-  JsonObject online = array.add<JsonObject>();
-  online["type"] = "sensor";
-  online["name"] = "online";
-  online["enable"] = true;
-  online["order"] = 2;
-  online["unit"] = "-";
-  JsonObject onlineSpec = online["spec"].to<JsonObject>();
-  onlineSpec["format"] = "bool";
-
-  return root;
 }
 
 void setup() {

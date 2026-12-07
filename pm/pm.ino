@@ -7,18 +7,21 @@
 #include <PubSubClient.h>
 // include the TimeAlarms library (https://www.arduino.cc/reference/en/libraries/timealarms/)
 #include <TimeAlarms.h>
+#include <math.h>
 
 // must be the first, before any internal include
 #include "config.h"
 #include "secrets.h"
+#include "device_features.h"
 
-// include all local files
+// HomeAnthill libraries
 #include <HomeAnthillCore.h>
 #include <HomeAnthillConfig.h>
-#include "sen65_sensor.h"
-#include <math.h>
 #include <HomeAnthillDisplay.h>
 #include <HomeAnthillDisplayConfig.h>
+
+// Device-specific headers
+#include "sen65_sensor.h"
 
 #if SSL==true
 WiFiClientSecure wifi_client;
@@ -30,14 +33,12 @@ char mac_address[18];
 
 // private functions
 void mqtt_callback(char* topic, uint8_t* payload, unsigned int length);
-bool get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name);
 void read_and_send_sen65_values();
 void send_online_status();
 void alarms_init();
 void alarms_enable();
 void alarms_disable();
 void init_sensors();
-JsonDocument buildFeatures();
 
 // alarms used to periodically read values from sensors
 AlarmID_t alarm_sen65;
@@ -45,42 +46,14 @@ AlarmID_t alarm_online;
 
 // device_uuid global variable
 char saved_device_uuid[37];
-// feature channels
-constexpr char CHANNEL_SEN65PM1[] = "sen65Pm1";
-constexpr char CHANNEL_SEN65PM25[] = "sen65Pm25";
-constexpr char CHANNEL_SEN65PM4[] = "sen65Pm4";
-constexpr char CHANNEL_SEN65PM10[] = "sen65Pm10";
-constexpr char CHANNEL_SEN65HUMIDITY[] = "sen65Humidity";
-constexpr char CHANNEL_SEN65TEMPERATURE[] = "sen65Temperature";
-constexpr char CHANNEL_SEN65VOC_INDEX[] = "sen65VocIndex";
-constexpr char CHANNEL_SEN65NOX_INDEX[] = "sen65NoxIndex";
 // features array global variable
 JsonDocument doc_features;
 JsonArray saved_features = doc_features.to<JsonArray>();
 
-bool get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name) {
-  for (int i = 0; i < saved_features.size(); i++) {
-    JsonObject feature = saved_features[i];
-    const char* uuidval = feature["uuid"];
-    const char* nameval = feature["name"];
-    if (uuidval == nullptr || nameval == nullptr) {
-      continue;
-    }
-    if (strcmp(name, nameval) == 0) {
-      strncpy(featureUuid, uuidval, max_len - 1);
-      featureUuid[max_len - 1] = '\0';
-      return true;
-    }
-  }
-  featureUuid[0] = '\0';
-  return false;
-}
-
 void read_and_send_sen65_values() {
   const Sen65Reading reading = sen65_read();
   const char* names[] = {"pm1", "pm25", "pm4", "pm10", "humidity", "temperature", "vocIndex", "noxIndex"};
-  const char* channels[] = {CHANNEL_SEN65PM1, CHANNEL_SEN65PM25, CHANNEL_SEN65PM4, CHANNEL_SEN65PM10,
-                            CHANNEL_SEN65HUMIDITY, CHANNEL_SEN65TEMPERATURE, CHANNEL_SEN65VOC_INDEX, CHANNEL_SEN65NOX_INDEX};
+  const char* channels[] = {CHN_PM1, CHN_PM25, CHN_PM4, CHN_PM10, CHN_HUM, CHN_TEMP, CHN_VOC_IDX, CHN_NOX_IDX};
   const char* topic_names[] = {"pm1", "pm25", "pm4", "pm10", "humidity", "temperature", "voc-index", "nox-index"};
   const float values[] = {reading.pm1, reading.pm25, reading.pm4, reading.pm10,
                           reading.humidity, reading.temperature, reading.voc_index, reading.nox_index};
@@ -89,7 +62,7 @@ void read_and_send_sen65_values() {
       Serial.printf("read_and_send_sen65_values - unavailable: %s\n", names[i]);
       continue;
     }
-    feature_values_set(names[i], values[i]);
+    feature_values_set(names[i], channels[i], values[i]);
 #if ONLINE_FEATURES_ENABLED
     char feature_uuid[37];
     if (ha::get_feature_uuid_by_channel(saved_features, names[i], channels[i], feature_uuid, sizeof(feature_uuid))) {
@@ -107,7 +80,7 @@ void send_online_status() {
   const char* feature_name = "online";
   feature_values_set(feature_name, 1);
   char feature_uuid[37];
-  if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), feature_name)) {
+  if (ha::get_feature_uuid_by_channel(saved_features, feature_name, ha::CHN_ONLINE, feature_uuid, sizeof(feature_uuid))) {
     ha::mqtt_notify_value(saved_device_uuid, feature_uuid, feature_name, 1, mqtt_config);
   } else {
     Serial.println("send_online_status - feature uuid not found for online");
@@ -152,136 +125,6 @@ void init_sensors() {
 void mqtt_callback(char* topic, uint8_t* payload, unsigned int length) {
   Serial.println("mqtt_callback - called");
   // not used for this sensor device
-}
-
-JsonDocument buildFeatures() {
-  JsonDocument root;
-  JsonArray array = root.to<JsonArray>();
-
-  // SEN6x datasheet v1.0 (October 2026), sections 1.2-1.4: output ranges.
-  // Section 4.8.6: steps reflect digital scaling, not measurement accuracy.
-  // PM output extends to 6000 ug/m3; specified precision covers 0-1000 ug/m3.
-  JsonObject pm1 = array.add<JsonObject>();
-  pm1["type"] = "sensor";
-  pm1["name"] = "pm1";
-  // pm1["displayName"] = "pm1";
-  pm1["channel"] = CHANNEL_SEN65PM1;
-  pm1["enable"] = true;
-  pm1["order"] = 1;
-  pm1["unit"] = "µg/m³";
-  JsonObject pm1Spec = pm1["spec"].to<JsonObject>();
-  pm1Spec["format"] = "float";
-  pm1Spec["min"] = 0;
-  pm1Spec["max"] = 6000;
-  pm1Spec["step"] = 0.1;
-
-  JsonObject pm25 = array.add<JsonObject>();
-  pm25["type"] = "sensor";
-  pm25["name"] = "pm25";
-  // pm25["displayName"] = "pm25";
-  pm25["channel"] = CHANNEL_SEN65PM25;
-  pm25["enable"] = true;
-  pm25["order"] = 2;
-  pm25["unit"] = "µg/m³";
-  JsonObject pm25Spec = pm25["spec"].to<JsonObject>();
-  pm25Spec["format"] = "float";
-  pm25Spec["min"] = 0;
-  pm25Spec["max"] = 6000;
-  pm25Spec["step"] = 0.1;
-
-  JsonObject pm4 = array.add<JsonObject>();
-  pm4["type"] = "sensor";
-  pm4["name"] = "pm4";
-  // pm4["displayName"] = "pm4";
-  pm4["channel"] = CHANNEL_SEN65PM4;
-  pm4["enable"] = true;
-  pm4["order"] = 3;
-  pm4["unit"] = "µg/m³";
-  JsonObject pm4Spec = pm4["spec"].to<JsonObject>();
-  pm4Spec["format"] = "float";
-  pm4Spec["min"] = 0;
-  pm4Spec["max"] = 6000;
-  pm4Spec["step"] = 0.1;
-
-  JsonObject pm10 = array.add<JsonObject>();
-  pm10["type"] = "sensor";
-  pm10["name"] = "pm10";
-  // pm10["displayName"] = "pm10";
-  pm10["channel"] = CHANNEL_SEN65PM10;
-  pm10["enable"] = true;
-  pm10["order"] = 4;
-  pm10["unit"] = "µg/m³";
-  JsonObject pm10Spec = pm10["spec"].to<JsonObject>();
-  pm10Spec["format"] = "float";
-  pm10Spec["min"] = 0;
-  pm10Spec["max"] = 6000;
-  pm10Spec["step"] = 0.1;
-
-  JsonObject temperature = array.add<JsonObject>();
-  temperature["type"] = "sensor";
-  temperature["name"] = "temperature";
-  // temperature["displayName"] = "temperature";
-  temperature["channel"] = CHANNEL_SEN65TEMPERATURE;
-  temperature["enable"] = true;
-  temperature["order"] = 5;
-  temperature["unit"] = "°C";
-  JsonObject temperatureSpec = temperature["spec"].to<JsonObject>();
-  temperatureSpec["format"] = "float";
-  temperatureSpec["min"] = -40;
-  temperatureSpec["max"] = 80;
-  temperatureSpec["step"] = 0.005;
-
-  JsonObject humidity = array.add<JsonObject>();
-  humidity["type"] = "sensor";
-  humidity["name"] = "humidity";
-  // humidity["displayName"] = "humidity";
-  humidity["channel"] = CHANNEL_SEN65HUMIDITY;
-  humidity["enable"] = true;
-  humidity["order"] = 6;
-  humidity["unit"] = "%";
-  JsonObject humiditySpec = humidity["spec"].to<JsonObject>();
-  humiditySpec["format"] = "float";
-  humiditySpec["min"] = 0;
-  humiditySpec["max"] = 100;
-  humiditySpec["step"] = 0.01;
-
-  JsonObject vocIndex = array.add<JsonObject>();
-  vocIndex["type"] = "sensor";
-  vocIndex["name"] = "vocIndex";
-  // vocIndex["displayName"] = "vocIndex";
-  vocIndex["channel"] = CHANNEL_SEN65VOC_INDEX;
-  vocIndex["enable"] = true;
-  vocIndex["order"] = 7;
-  vocIndex["unit"] = "-";
-  JsonObject vocIndexSpec = vocIndex["spec"].to<JsonObject>();
-  vocIndexSpec["format"] = "float";
-  vocIndexSpec["min"] = 1;
-  vocIndexSpec["max"] = 500;
-  vocIndexSpec["step"] = 0.1;
-
-  JsonObject noxIndex = array.add<JsonObject>();
-  noxIndex["type"] = "sensor";
-  noxIndex["name"] = "noxIndex";
-  // noxIndex["displayName"] = "noxIndex";
-  noxIndex["channel"] = CHANNEL_SEN65NOX_INDEX;
-  noxIndex["enable"] = true;
-  noxIndex["order"] = 8;
-  noxIndex["unit"] = "-";
-  JsonObject noxIndexSpec = noxIndex["spec"].to<JsonObject>();
-  noxIndexSpec["format"] = "float";
-  noxIndexSpec["min"] = 1;
-  noxIndexSpec["max"] = 500;
-  noxIndexSpec["step"] = 0.1;
-
-  JsonObject online = array.add<JsonObject>();
-  online["type"] = "sensor";
-  online["name"] = "online";
-  online["enable"] = true;
-  online["order"] = 9;
-  online["unit"] = "-";
-  online["spec"]["format"] = "bool";
-
-  return root;
 }
 
 void setup() {

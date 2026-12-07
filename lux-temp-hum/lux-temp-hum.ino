@@ -11,14 +11,17 @@
 // must be the first, before any internal include
 #include "config.h"
 #include "secrets.h"
+#include "device_features.h"
 
-// include all local files
+// HomeAnthill libraries
 #include <HomeAnthillCore.h>
 #include <HomeAnthillConfig.h>
-#include "temp_hum_sensor.h"
-#include "light_sensor.h"
 #include <HomeAnthillDisplay.h>
 #include <HomeAnthillDisplayConfig.h>
+
+// Device-specific headers
+#include "temp_hum_sensor.h"
+#include "light_sensor.h"
 
 #if SSL==true
 WiFiClientSecure wifi_client;
@@ -30,7 +33,6 @@ char mac_address[18];
 
 // private functions
 void mqtt_callback(char* topic, uint8_t* payload, unsigned int length);
-bool get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name);
 void read_and_send_sht45_value();
 void read_and_send_light_value();
 void send_online_status();
@@ -38,7 +40,6 @@ void alarms_init();
 void alarms_enable();
 void alarms_disable();
 void init_sensors();
-JsonDocument buildFeatures();
 
 // alarms used to periodically read values from sensors
 AlarmID_t alarm_sht45;
@@ -47,31 +48,9 @@ AlarmID_t alarm_online;
 
 // device_uuid global variable
 char saved_device_uuid[37];
-// feature channels
-constexpr char CHANNEL_SHT45TEMPERATURE[] = "sht45Temperature";
-constexpr char CHANNEL_SHT45HUMIDITY[] = "sht45Humidity";
-constexpr char CHANNEL_TSL2591_LIGHT[] = "tsl2591Light";
 // features array global variable
 JsonDocument doc_features;
 JsonArray saved_features = doc_features.to<JsonArray>();
-
-bool get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name) {
-  for (int i = 0; i < saved_features.size(); i++) {
-    JsonObject feature = saved_features[i];
-    const char* uuidval = feature["uuid"];
-    const char* nameval = feature["name"];
-    if (uuidval == nullptr || nameval == nullptr) {
-      continue;
-    }
-    if (strcmp(name, nameval) == 0) {
-      strncpy(featureUuid, uuidval, max_len - 1);
-      featureUuid[max_len - 1] = '\0';
-      return true;
-    }
-  }
-  featureUuid[0] = '\0';
-  return false;
-}
 
 void read_and_send_sht45_value() {
   Serial.println("read_and_send_sht45_value - called");
@@ -83,11 +62,10 @@ void read_and_send_sht45_value() {
   } else {
       Serial.printf("read_and_send_sht45_value - temperature: %.2f °C\n", temp);
       const char* feature_name = "temperature";
-      feature_values_set(feature_name, temp);
+      feature_values_set(feature_name, CHN_TEMP, temp);
 #if ONLINE_FEATURES_ENABLED
       char temp_feature_uuid[37];
-      if (ha::get_feature_uuid_by_channel(saved_features, feature_name, CHANNEL_SHT45TEMPERATURE,
-                                         temp_feature_uuid, sizeof(temp_feature_uuid))) {
+      if (ha::get_feature_uuid_by_channel(saved_features, feature_name, CHN_TEMP, temp_feature_uuid, sizeof(temp_feature_uuid))) {
         ha::mqtt_notify_value(saved_device_uuid, temp_feature_uuid, feature_name, temp, mqtt_config);
       } else {
         Serial.println("read_and_send_sht45_value - feature uuid not found for temperature");
@@ -100,10 +78,10 @@ void read_and_send_sht45_value() {
   } else {
       Serial.printf("read_and_send_sht45_value - humidity: %.2f %%\n", hum);
       const char* feature_name = "humidity";
-      feature_values_set(feature_name, hum);
+      feature_values_set(feature_name, CHN_HUM, hum);
 #if ONLINE_FEATURES_ENABLED
       char hum_feature_uuid[37];
-      if (ha::get_feature_uuid_by_channel(saved_features, feature_name, CHANNEL_SHT45HUMIDITY, hum_feature_uuid, sizeof(hum_feature_uuid))) {
+      if (ha::get_feature_uuid_by_channel(saved_features, feature_name, CHN_HUM, hum_feature_uuid, sizeof(hum_feature_uuid))) {
         ha::mqtt_notify_value(saved_device_uuid, hum_feature_uuid, feature_name, hum, mqtt_config);
       } else {
         Serial.println("read_and_send_sht45_value - feature uuid not found for humidity");
@@ -116,10 +94,10 @@ void read_and_send_light_value() {
   long value = light_get_value();
   Serial.printf("read_and_send_light_value - light: %ld lux\n", value);
   const char* feature_name = "light";
-  feature_values_set(feature_name, value);
+  feature_values_set(feature_name, CHN_LIGHT, value);
 #if ONLINE_FEATURES_ENABLED
   char light_feature_uuid[37];
-  if (ha::get_feature_uuid_by_channel(saved_features, feature_name, CHANNEL_TSL2591_LIGHT, light_feature_uuid, sizeof(light_feature_uuid))) {
+  if (ha::get_feature_uuid_by_channel(saved_features, feature_name, CHN_LIGHT, light_feature_uuid, sizeof(light_feature_uuid))) {
     ha::mqtt_notify_value(saved_device_uuid, light_feature_uuid, feature_name, value, mqtt_config);
   } else {
     Serial.println("read_and_send_light_value - feature uuid not found for light");
@@ -132,7 +110,7 @@ void send_online_status() {
   const char* feature_name = "online";
   feature_values_set(feature_name, 1);
   char feature_uuid[37];
-  if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), feature_name)) {
+  if (ha::get_feature_uuid_by_channel(saved_features, feature_name, ha::CHN_ONLINE, feature_uuid, sizeof(feature_uuid))) {
     ha::mqtt_notify_value(saved_device_uuid, feature_uuid, feature_name, 1, mqtt_config);
   } else {
     Serial.println("send_online_status - feature uuid not found for online");
@@ -183,66 +161,6 @@ void init_sensors() {
 void mqtt_callback(char* topic, uint8_t* payload, unsigned int length) {
   Serial.println("mqtt_callback - called");
   // not used for this sensor device
-}
-
-JsonDocument buildFeatures() {
-  JsonDocument root;
-  JsonArray array = root.to<JsonArray>();
-
-  JsonObject temperature = array.add<JsonObject>();
-  temperature["type"] = "sensor";
-  temperature["name"] = "temperature";
-  // temperature["displayName"] = "temperature";
-  temperature["channel"] = CHANNEL_SHT45TEMPERATURE;
-  temperature["enable"] = true;
-  temperature["order"] = 1;
-  temperature["unit"] = "°C";
-  JsonObject temperatureSpec = temperature["spec"].to<JsonObject>();
-  temperatureSpec["format"] = "float";
-  temperatureSpec["min"] = -40; // SHT45 datasheet
-  temperatureSpec["max"] = 125; // SHT45 datasheet
-  temperatureSpec["step"] = 0.01; // SHT45 datasheet
-
-  JsonObject humidity = array.add<JsonObject>();
-  humidity["type"] = "sensor";
-  humidity["name"] = "humidity";
-  // humidity["displayName"] = "humidity";
-  humidity["channel"] = CHANNEL_SHT45HUMIDITY;
-  humidity["enable"] = true;
-  humidity["order"] = 2;
-  humidity["unit"] = "%";
-  JsonObject humiditySpec = humidity["spec"].to<JsonObject>();
-  humiditySpec["format"] = "float";
-  humiditySpec["min"] = 0;
-  humiditySpec["max"] = 100;
-  humiditySpec["step"] = 0.01; // SHT45 datasheet
-
-  JsonObject light = array.add<JsonObject>();
-  light["type"] = "sensor";
-  light["name"] = "light";
-  // light["displayName"] = "light";
-  light["channel"] = CHANNEL_TSL2591_LIGHT;
-  light["enable"] = true;
-  light["order"] = 3;
-  light["unit"] = "lux";
-  // I decided to show only int values for simplicity,
-  // while instead the sensor could read float with a step 0.001
-  JsonObject lightSpec = light["spec"].to<JsonObject>();
-  lightSpec["format"] = "int";
-  lightSpec["min"] = 0;
-  lightSpec["max"] = 88000;
-  lightSpec["step"] = 1;
-
-  JsonObject online = array.add<JsonObject>();
-  online["type"] = "sensor";
-  online["name"] = "online";
-  online["enable"] = true;
-  online["order"] = 4;
-  online["unit"] = "-";
-  JsonObject onlineSpec = online["spec"].to<JsonObject>();
-  onlineSpec["format"] = "bool";
-
-  return root;
 }
 
 void setup() {

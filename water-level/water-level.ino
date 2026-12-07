@@ -14,13 +14,16 @@
 // must be the first, before any internal include
 #include "config.h"
 #include "secrets.h"
+#include "device_features.h"
 
-// include all local files
+// HomeAnthill libraries
 #include <HomeAnthillCore.h>
 #include <HomeAnthillConfig.h>
-#include "water_level_sensor.h"
 #include <HomeAnthillDisplay.h>
 #include <HomeAnthillDisplayConfig.h>
+
+// Device-specific headers
+#include "water_level_sensor.h"
 
 #if SSL==true
 WiFiClientSecure wifi_client;
@@ -32,7 +35,6 @@ char mac_address[18];
 
 // private functions
 void mqtt_callback(char* topic, uint8_t* payload, unsigned int length);
-bool get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name);
 void read_and_send_water_level_value();
 void send_online_status();
 void publish_initial_values();
@@ -40,7 +42,6 @@ void alarms_init();
 void alarms_enable();
 void alarms_disable();
 void init_sensors();
-JsonDocument buildFeatures();
 
 // alarms used to periodically read values from sensors
 AlarmID_t alarm_water_level;
@@ -54,29 +55,9 @@ bool last_published_water_level = false;
 
 // device_uuid global variable
 char saved_device_uuid[37];
-// feature channels
-constexpr char CHANNEL_WATER_LEVEL[] = "waterLevel";
 // features array global variable
 JsonDocument doc_features;
 JsonArray saved_features = doc_features.to<JsonArray>();
-
-bool get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name) {
-  for (int i = 0; i < saved_features.size(); i++) {
-    JsonObject feature = saved_features[i];
-    const char* uuidval = feature["uuid"];
-    const char* nameval = feature["name"];
-    if (uuidval == nullptr || nameval == nullptr) {
-      continue;
-    }
-    if (strcmp(name, nameval) == 0) {
-      strncpy(featureUuid, uuidval, max_len - 1);
-      featureUuid[max_len - 1] = '\0';
-      return true;
-    }
-  }
-  featureUuid[0] = '\0';
-  return false;
-}
 
 void read_and_send_water_level_value() {
 #if ONLINE_FEATURES_ENABLED
@@ -84,7 +65,7 @@ void read_and_send_water_level_value() {
 #endif
   const bool above_threshold = water_level_read();
   previous_water_level = above_threshold;
-  feature_values_set("level", above_threshold);
+  feature_values_set("level", CHN_LEVEL, above_threshold);
 #if ONLINE_FEATURES_ENABLED
   const bool publish_level = !water_level_published || last_published_water_level != above_threshold;
   const bool reached_threshold = !previous_value && above_threshold;
@@ -92,7 +73,7 @@ void read_and_send_water_level_value() {
     return;
   }
   char feature_uuid[37];
-  if (ha::get_feature_uuid_by_channel(saved_features, "level", CHANNEL_WATER_LEVEL, feature_uuid, sizeof(feature_uuid))) {
+  if (ha::get_feature_uuid_by_channel(saved_features, "level", CHN_LEVEL, feature_uuid, sizeof(feature_uuid))) {
     if (publish_level) {
       ha::mqtt_notify_value(saved_device_uuid, feature_uuid, "level", above_threshold, mqtt_config, true);
       if (mqtt_client.connected()) {
@@ -115,7 +96,7 @@ void send_online_status() {
   const char* feature_name = "online";
   feature_values_set(feature_name, 1);
   char feature_uuid[37];
-  if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), feature_name)) {
+  if (ha::get_feature_uuid_by_channel(saved_features, feature_name, ha::CHN_ONLINE, feature_uuid, sizeof(feature_uuid))) {
     ha::mqtt_notify_value(saved_device_uuid, feature_uuid, feature_name, 1, mqtt_config);
   } else {
     Serial.println("send_online_status - feature uuid not found for online");
@@ -160,33 +141,6 @@ void init_sensors() {
 void mqtt_callback(char* topic, uint8_t* payload, unsigned int length) {
   Serial.println("mqtt_callback - called");
   // not used for this sensor device
-}
-
-JsonDocument buildFeatures() {
-  JsonDocument root;
-  JsonArray array = root.to<JsonArray>();
-
-  JsonObject water_level = array.add<JsonObject>();
-  water_level["type"] = "sensor";
-  water_level["name"] = "level";
-  // water_level["displayName"] = "level";
-  water_level["channel"] = CHANNEL_WATER_LEVEL;
-  water_level["enable"] = true;
-  water_level["order"] = 1;
-  water_level["unit"] = "-";
-  JsonObject water_level_spec = water_level["spec"].to<JsonObject>();
-  water_level_spec["format"] = "bool";
-
-  JsonObject online = array.add<JsonObject>();
-  online["type"] = "sensor";
-  online["name"] = "online";
-  online["enable"] = true;
-  online["order"] = 2;
-  online["unit"] = "-";
-  JsonObject onlineSpec = online["spec"].to<JsonObject>();
-  onlineSpec["format"] = "bool";
-
-  return root;
 }
 
 void setup() {

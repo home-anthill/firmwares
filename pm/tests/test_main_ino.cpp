@@ -246,3 +246,6 @@ TEST_F(Sen65PublishTest, PublishesOnline) {
   EXPECT_EQ(MqttNotifyCapture::instance().calls[0].type, "online");
   EXPECT_FLOAT_EQ(MqttNotifyCapture::instance().calls[0].value, 1);
 }
+
+// The sketch host tests stub the ESP32 network-report worker.
+void ha::schedule_network_report(const char*, const ha::RegistrationConfig&) {}

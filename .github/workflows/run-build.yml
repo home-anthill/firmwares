@@ -44,7 +44,7 @@ jobs:
           arduino-cli core update-index
           arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core update-index
-          arduino-cli core install esp32:esp32@3.3.12
+          arduino-cli core install esp32:esp32@4.0.0
 
       - name: Install libraries
         run: |
@@ -82,7 +82,7 @@ jobs:
       - name: Building firmwares
         run: |
           # Prepare credentials
-          for fw in motion airquality-airpressure lux-temp-hum pm ph water-level ac-beko ac-lg thermostat thermocouple-mcp9601; do
+          for fw in motion airquality-airpressure lux-temp-hum pm ph water-level ac-lg thermostat thermocouple-mcp9601; do
             cp secrets-template "$fw/secrets.h"
           done
 
@@ -105,9 +105,6 @@ jobs:
           cd water-level
           arduino-cli compile --libraries ../libraries --fqbn esp32:esp32:esp32s3 ./water-level.ino
           cd ..
-          cd ac-beko
-          arduino-cli compile --libraries ../libraries --fqbn esp32:esp32:esp32s3 ./ac-beko.ino
-          cd ..
           cd ac-lg
           arduino-cli compile --libraries ../libraries --fqbn esp32:esp32:esp32s3 ./ac-lg.ino
           cd ..
@@ -129,13 +126,13 @@ jobs:
       - name: Prepare firmware headers
         run: |
           # Prepare credentials
-          for fw in motion airquality-airpressure lux-temp-hum pm ph water-level ac-beko ac-lg thermostat thermocouple-mcp9601; do
+          for fw in motion airquality-airpressure lux-temp-hum pm ph water-level ac-lg thermostat thermocouple-mcp9601; do
             cp secrets-template "$fw/secrets.h"
           done
 
       - name: Build and run unit tests
         run: |
-          for fw in libraries/HomeAnthillCore libraries/HomeAnthillDisplay motion airquality-airpressure lux-temp-hum pm ph water-level ac-beko ac-lg thermostat thermocouple-mcp9601; do
+          for fw in libraries/HomeAnthillCore libraries/HomeAnthillDisplay motion airquality-airpressure lux-temp-hum pm ph water-level ac-lg thermostat thermocouple-mcp9601; do
             echo "::group::$fw"
             cmake -S $fw/tests -B $fw/tests/build
             cmake --build $fw/tests/build --parallel

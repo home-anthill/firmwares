@@ -492,3 +492,6 @@ TEST_F(MainInoTest, FailedSht45PairDoesNotPublishOrCacheAnyValues) {
   EXPECT_TRUE(MqttNotifyCapture::instance().calls.empty());
   EXPECT_TRUE(FeatureValueCapture::instance().set_calls.empty());
 }
+
+// The sketch host tests stub the ESP32 network-report worker.
+void ha::schedule_network_report(const char*, const ha::RegistrationConfig&) {}

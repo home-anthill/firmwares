@@ -361,3 +361,6 @@ TEST_F(MainInoTest, WifiLossDisablesAlarms) {
   EXPECT_FALSE(Alarm.isEnabled(alarm_water_level));
   EXPECT_FALSE(Alarm.isEnabled(alarm_online));
 }
+
+// The sketch host tests stub the ESP32 network-report worker.
+void ha::schedule_network_report(const char*, const ha::RegistrationConfig&) {}

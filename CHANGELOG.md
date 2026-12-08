@@ -4,7 +4,8 @@
 
 ### Features
 
-- Publish signed controller acknowledgments with IR frames or applied settings from LG, Beko, and thermostat firmware.
+- Report LAN and public IP metadata through Admission from all nine networked firmware sketches through HomeAnthillCore after registration, on Wi-Fi reconnect, and periodically. Send the profile API token in the JSON body, matching registration.
+- Publish signed controller acknowledgments with IR frames or applied settings from the LG controller and thermostat firmware.
 - Register an experimental MQTT-only reboot controller on `ac-lg`, using the shared signed controller command checks.
 - Organize firmware registration specs and channel constants in per-device feature modules.
 - Route thermostat and AC commands through registered controller channels and retain thermostat settings across partial updates.
@@ -34,7 +35,7 @@
 
 ### Bug fixes
 
-- Replaced duplicated `mode` and `fanSpeed` numeric literals with `IRremoteESP8266` protocol constants in `ac-beko` and `ac-lg` registration specs and command dispatch.
+- Replaced duplicated `mode` and `fanSpeed` numeric literals with `IRremoteESP8266` protocol constants in `ac-lg` registration specs and command dispatch.
 - Updated command dispatch to call `IRremoteESP8266` setters with the protocol constants directly.
 - Automatically reset generated host-test builds with stale CMake paths after firmware or checkout renames.
 

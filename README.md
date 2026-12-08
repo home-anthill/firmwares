@@ -27,7 +27,6 @@ sensors
 | [`airquality-airpressure/`](airquality-airpressure/) | SCD43 CO₂ plus BME688 pressure, altitude, IAQ, VOC equivalent, and eCO₂ using Bosch BSEC2. |
 | [`water-level/`](water-level/) | Digital water threshold detection on GPIO17 through a custom conversion circuit, with boolean state and online telemetry. See the [water-level guide](water-level/README.md). |
 | [`ph/`](ph/) | ADS1115 differential pH sensor with persistent two-point buffer calibration using a button on GPIO17. See the [pH wiring and calibration guide](ph/README.md). |
-| [`ac-beko/`](ac-beko/) | ESP32 controller firmware that receives signed MQTT commands and controls a Beko air conditioner through COOLIX infrared commands. |
 | [`ac-lg/`](ac-lg/) | ESP32 controller firmware that receives signed MQTT commands and controls an LG air conditioner through LG infrared commands. |
 | **[`thermostat/`](thermostat/)** | **Offline-first ESP32 thermostat firmware.** It reads an MCP9600 thermocouple, applies heating or cooling hysteresis, safely drives HEAT/COLD/FAN/PUMP outputs, persists its configuration, and connects to the platform through MQTT. **Read the [complete thermostat guide](thermostat/README.md) before changing its control or output-safety logic.** |
 | **[`thermostat-mcp9600-simulator/`](thermostat-mcp9600-simulator/)** | **Standalone ESP-IDF firmware for a second ESP32-S3 that emulates an MCP9600 over I2C.** Use it to supply adjustable temperatures to the thermostat during bench testing without the real sensor. **See the [simulator setup, wiring, build, and flashing guide](thermostat-mcp9600-simulator/README.md).** |
@@ -59,7 +58,7 @@ should link `libraries/HomeAnthillCore` into their existing sketchbook's
 `libraries` folder once; see the [library setup guide](libraries/HomeAnthillCore/README.md#arduino-ide).
 
 
-All ten Arduino firmwares also use [HomeAnthillDisplay](libraries/HomeAnthillDisplay/README.md)
+All nine Arduino firmwares also use [HomeAnthillDisplay](libraries/HomeAnthillDisplay/README.md)
 for shared OLED rendering, button handling, sleep, and overlays. Device-specific
 labels and presentation policies stay local. Arduino IDE users must link both
 local libraries into the sketchbook. Display build dependencies are required even

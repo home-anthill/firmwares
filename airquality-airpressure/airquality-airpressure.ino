@@ -284,6 +284,7 @@ void setup() {
     return;
   }
   ha::feature_values_init(saved_features, false);
+  ha::schedule_network_report(saved_device_uuid, registration_config);
 #else
   // Local display values use the firmware specification, without registration.
   doc_features = buildFeatures();
@@ -317,6 +318,7 @@ void loop() {
     alarms_disable();
     Serial.println("loop - WiFi connection lost!");
     ha::wifi_reconnect(wifi_config, mac_address);
+    ha::schedule_network_report(saved_device_uuid, registration_config);
     ha::display_set_connectivity_status(true, mqtt_client.connected());
     ha::display_show_message("WiFi status", "Online");
   }

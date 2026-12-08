@@ -37,7 +37,7 @@
 #endif
 
 // Duration of a run of faulty samples before publishing an alarm.
-constexpr unsigned long TEMPERATURE_FAULT_CONFIRM_MS = 30000UL;
+constexpr unsigned long TEMPERATURE_FAULT_CONFIRM_MS = 1000UL;
 
 // DS20005426J specified accuracy ranges. The probe may have narrower limits.
 #if THERMOCOUPLE_TYPE == 'K'

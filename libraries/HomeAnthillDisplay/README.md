@@ -1,6 +1,6 @@
 # HomeAnthillDisplay
 
-Shared SSD1306 128×32 display engine for the ten Arduino firmwares. It uses the
+Shared SSD1306 128×32 display engine for the nine Arduino firmwares. It uses the
 `ha` namespace and is independent of sketch configuration headers and credentials.
 Feature values come directly from the HomeAnthillCore cache.
 
@@ -59,7 +59,7 @@ reference must remain valid while the display uses them.
 | lux-temp-hum, pm, water-level, thermocouple-mcp9601 | Default sensor-first cache, hide online, one decimal |
 | motion | Detected/None labels for motion |
 | airquality-airpressure | Three decimal places for VOC |
-| ac-beko, ac-lg | Labels from the local IR protocol constants; Message/Received defaults |
+| ac-lg | Labels from the local IR protocol constants; Message/Received defaults |
 | thermostat | Temperature only, two decimals with units, 10-second connection notice |
 | ph | Default presentation plus the shared calibration overlay API |
 

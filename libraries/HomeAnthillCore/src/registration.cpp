@@ -36,6 +36,9 @@ int register_server(WiFiClient& wifi_client, const char* mac_address, const Json
   }
 
   HTTPClient http;
+  // getStream() bypasses HTTPClient's chunk decoder. Request HTTP/1.0 so
+  // ArduinoJson receives JSON without chunk headers. HTTPS still uses TLS.
+  http.useHTTP10(true);
   int http_response_code = 0;
   int register_retries = 0;
   const int max_register_retries = 10;
@@ -82,9 +85,6 @@ int register_server(WiFiClient& wifi_client, const char* mac_address, const Json
     Serial.println("register_server - HTTP_CODE_OK");
     JsonDocument static_doc;
     DeserializationError err = deserializeJson(static_doc, http.getStream());
-    // There is no need to check for specific reasons,
-    // because err evaluates to true/false in this case,
-    // as recommended by the developer of ArduinoJson
     if (!err) {
       Serial.println("register_server - deserialization succeeded!");
       serializeJsonPretty(static_doc, Serial);
@@ -145,7 +145,7 @@ int register_server(WiFiClient& wifi_client, const char* mac_address, const Json
         return 2;
       }
     } else {
-      Serial.println("register_server - cannot deserialize register JSON payload");
+      Serial.printf("register_server - cannot deserialize register JSON payload: %s\n", err.c_str());
       return 3;
     }
   } else if (http_response_code == HTTP_CODE_CONFLICT) {

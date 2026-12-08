@@ -370,3 +370,6 @@ TEST_F(TemperaturePublishTest, HealthySampleRestartsFaultConfirmation) {
   ASSERT_EQ(alarm_calls.size(), 1);
   EXPECT_EQ(alarm_calls[0].value, TEMP_SENSOR_SHORT_CIRCUIT);
 }
+
+// The sketch host tests stub the ESP32 network-report worker.
+void ha::schedule_network_report(const char*, const ha::RegistrationConfig&) {}

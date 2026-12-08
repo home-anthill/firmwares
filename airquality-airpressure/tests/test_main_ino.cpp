@@ -555,3 +555,6 @@ TEST_F(MainInoTest, PublishesOnlyAvailableRegisteredAirQualityReadings) {
   read_and_send_barometer_value();
   EXPECT_TRUE(MqttNotifyCapture::instance().calls.empty());
 }
+
+// The sketch host tests stub the ESP32 network-report worker.
+void ha::schedule_network_report(const char*, const ha::RegistrationConfig&) {}

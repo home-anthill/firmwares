@@ -10,7 +10,6 @@ FIRMWARES=(
   pm
   ph
   water-level
-  ac-beko
   ac-lg
   thermostat
   thermocouple-mcp9601

@@ -7,3 +7,4 @@
 #include "anthill/mqtt.h"
 #include "anthill/signing.h"
 #include "anthill/registration.h"
+#include "anthill/network_report.h"

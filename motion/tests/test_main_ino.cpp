@@ -382,3 +382,6 @@ TEST_F(MainInoTest, SendOnlineStatusPublishesAndRecordsFeatureValue) {
   EXPECT_EQ(FeatureValueCapture::instance().set_calls[0].name, "online");
   EXPECT_FLOAT_EQ(FeatureValueCapture::instance().set_calls[0].value, 1.0f);
 }
+
+// The sketch host tests stub the ESP32 network-report worker.
+void ha::schedule_network_report(const char*, const ha::RegistrationConfig&) {}

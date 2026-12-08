@@ -12,7 +12,7 @@ Keep device-specific `CHN_` constants in the sketch directory's `device_features
 
 ## Project Overview
 
-This is a monorepo of ESP32 projects for the **home-anthill** IoT platform. The device firmwares are `lux-temp-hum`, `pm`, `motion`, `airquality-airpressure`, `ph`, `water-level`, `ac-beko`, `ac-lg`, `thermostat`, and `thermocouple-mcp9601`. The repository also contains the separate `thermostat-mcp9600-simulator` test project.
+This is a monorepo of ESP32 projects for the **home-anthill** IoT platform. The device firmwares are `lux-temp-hum`, `pm`, `motion`, `airquality-airpressure`, `ph`, `water-level`, `ac-lg`, `thermostat`, and `thermocouple-mcp9601`. The repository also contains the separate `thermostat-mcp9600-simulator` test project.
 
 The device firmwares use Arduino CLI, target **ESP32** boards (ESP32-S3 only), and share a common architecture pattern. The MCP9600 simulator is an ESP-IDF project for ESP32-S3 and is not part of the Arduino firmware build matrix.
 
@@ -28,7 +28,6 @@ Outbound telemetry is signed with HMAC-SHA256 over `deviceUuid\nfeatureUuid\nfea
 | `airquality-airpressure/` | SCD43 CO2 plus BME688 pressure/altitude and BSEC2 IAQ/VOC/eCO2 firmware. |
 | `water-level/` | Digital water threshold sensor on GPIO17 through a custom conversion circuit; see `water-level/README.md`. |
 | `ph/` | ADS1115 differential pH sensor with persistent two-point calibration on GPIO17; see `ph/README.md`. |
-| `ac-beko/` | MQTT-to-COOLIX infrared controller firmware for Beko air conditioners. |
 | `ac-lg/` | MQTT-to-LG infrared controller firmware for LG air conditioners. |
 | `thermocouple-mcp9601/` | Basic type-K temperature and online sensor using Adafruit_MCP9601 at 0x67; no thermostat outputs. See its README. |
 | `thermostat/` | Offline-first MCP9600 thermostat firmware with persistent configuration, OLED support, hysteretic heating/cooling control, and safety-critical HEAT/COLD/FAN/PUMP outputs. Read `thermostat/README.md` before modifying its control logic, GPIO behavior, or safety mechanisms. |
@@ -162,7 +161,7 @@ cd build && ctest --output-on-failure
 ./build-all.sh --test-only
 ```
 
-Each firmware provides separate test executables per module (`test_storage`, `test_registration`, `test_mqtt_handler`, `test_main_ino`, plus device-specific ones such as `test_temp_hum_sensor`, `test_ir_beko_controller`, `test_controller`, etc.). All are registered with CTest.
+Each firmware provides separate test executables per module (`test_storage`, `test_registration`, `test_mqtt_handler`, `test_main_ino`, plus device-specific ones such as `test_temp_hum_sensor`, `test_ir_lg`, `test_controller`, etc.). All are registered with CTest.
 
 **Hardware / integration testing** (still required for sensor accuracy and IR codes):
 - Deploy to ESP32, connect to local MQTT broker, verify messages appear.
@@ -210,11 +209,11 @@ Thermostat settings in `config.h`:
 - `mqtt_callback()` is empty — sensors are read-only
 - `loop()` disables alarms on WiFi loss, re-enables on MQTT reconnect
 
-**Controller firmwares** (`ac-beko`, `ac-lg`):
+**Controller firmwares** (`ac-lg`):
 - Use `TimeAlarms` for online heartbeat and optional OLED display rotation; control changes are still event-driven via MQTT messages
 - `mqtt_callback()` receives JSON commands and invokes IR remote sending (`ir_send_command`)
-- Each uses `IRremoteESP8266` with device-specific IR protocols (COOLIX for Beko, LG protocol for LG)
-- For IR-backed list features such as `mode` and `fanSpeed`, use the protocol constants from `IRremoteESP8266` headers in both `buildFeatures()` registration specs and command dispatch (`kCoolix...`, `kLgAc...`, etc.) instead of duplicating fixed numeric values. The published JSON values must remain the protocol values expected by the IR library.
+- `ac-lg` uses the LG protocol from `IRremoteESP8266`.
+- For IR-backed list features such as `mode` and `fanSpeed`, use the protocol constants from `IRremoteESP8266` headers in both `buildFeatures()` registration specs and command dispatch (`kLgAc...`) instead of duplicating fixed numeric values. The published JSON values must remain the protocol values expected by the IR library.
 - Signed command replay protection: after HMAC, device identity, model, and feature validation pass, controllers claim the signed nonce in a 32-entry in-memory nonce cache and reject duplicates within `COMMAND_MAX_SKEW_SECS` before executing IR changes.
 
 **Thermostat** — hybrid sensor + controller:
@@ -324,7 +323,7 @@ GitHub Actions workflow (`.github/workflows/run-build.yml`) builds all active fi
 - Global variables are used for shared state (e.g., `saved_device_uuid`, `mqtt_client`, `wifi_client`)
 - **ArduinoJson v7**: use `JsonDocument` — `StaticJsonDocument` and `DynamicJsonDocument` are deprecated aliases in v7 and must not be introduced
 - **`Alarm.delay()` vs `delay()`**: all active firmwares use `TimeAlarms` and must use `Alarm.delay(100)` in `loop()` instead of bare `delay()` so alarms can fire. The 100 ms value gives fast MQTT polling (10× per second) without affecting alarm fire times (which are based on elapsed time, not iteration count).
-- **`mqtt_client.loop()` return check**: all Arduino firmwares check the return value of `mqtt_client.loop()` and call `mqtt_client.disconnect()` on `false`. For controller firmwares (`ac-beko`, `ac-lg`) it also protects command reception between heartbeat publications. For sensor firmwares it is secondary defense: publish failure already triggers `disconnect()` at the next alarm tick (depending on the firmware's polling interval), but the `loop()` return catches stale connections via PINGREQ timeout (~15 s) without waiting for the next publish.
+- **`mqtt_client.loop()` return check**: all Arduino firmwares check the return value of `mqtt_client.loop()` and call `mqtt_client.disconnect()` on `false`. For controller firmwares (`ac-lg`) it also protects command reception between heartbeat publications. For sensor firmwares it is secondary defense: publish failure already triggers `disconnect()` at the next alarm tick (depending on the firmware's polling interval), but the `loop()` return catches stale connections via PINGREQ timeout (~15 s) without waiting for the next publish.
 
 ## Device-Specific Notes
 
@@ -338,7 +337,7 @@ GitHub Actions workflow (`.github/workflows/run-build.yml`) builds all active fi
 
 **ph**: ADS1115 at 0x48 reads differential AIN0–AIN1 (PH_BUF minus VBIAS), GAIN_FOUR, 16 SPS. GPIO17 calibrates with a debounced three-second hold/tap state machine. Preserve the `ph-meter` / `cal` version-1 record, slope validation, 20-sample 1 mV stability checks, explicit save confirmation, and rejection of saturated/stale samples. Calibration UI uses the shared HomeAnthillDisplay four-line overlay API. With `ONLINE_FEATURES_ENABLED=true` (default), network modules retain the ordinary sensor architecture; blocking connection attempts can pause local sampling. Set it to `false` in `ph/config.h` for local sampling, calibration, and display without WiFi, registration, MQTT, or online heartbeats. Local mode initializes the feature cache from `buildFeatures()` and enables only the pH alarm without requiring a registered identity.
 
-**ac-beko** / **ac-lg**: IR remote controllers without environmental sensing or appliance acknowledgment. GPIO4 drives a suitable external emitter driver. COOLIX supports setpoint 17–30 °C; LG supports 16–30 °C and selects remote AKB74955603. List feature values are protocol constants, not continuous ranges. When modifying IR codes, test against the real AC unit. IR LED power and frequency are hardware-dependent; there is no universal appliance settling time.
+**ac-lg**: IR remote controller without environmental sensing or appliance acknowledgment. GPIO4 drives a suitable external emitter driver. Supports a setpoint of 16–30 °C and uses remote model AKB74955603. List feature values are protocol constants, not continuous ranges. When modifying IR codes, test against the real AC unit. IR LED power and frequency are hardware-dependent; there is no universal appliance settling time.
 
 **thermostat**: Most complex firmware. Differences from sensors:
 - Uses `Adafruit_MCP9600` at 0x67 (device ID 0x40), compatible with the thermostat MCP9600 simulator.

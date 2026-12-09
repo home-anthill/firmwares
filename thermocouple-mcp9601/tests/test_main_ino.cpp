@@ -198,10 +198,8 @@ class TemperaturePublishTest : public ::testing::Test {
  protected:
   void ConfirmFault() {
     read_and_send_temperature();
-    for (int i = 0; i < 6; ++i) {
-      mock_advance_millis(5000);
-      read_and_send_temperature();
-    }
+    mock_advance_millis(TEMPERATURE_FAULT_CONFIRM_MS);
+    read_and_send_temperature();
   }
 
   void SetUp() override {
@@ -341,7 +339,7 @@ TEST_F(TemperaturePublishTest, HealthySampleRestartsFaultConfirmation) {
   MqttMockState::instance().connected_val = true;
   sample_error = TEMP_SENSOR_OPEN_CIRCUIT;
   read_and_send_temperature();
-  mock_advance_millis(25000);
+  mock_advance_millis(TEMPERATURE_FAULT_CONFIRM_MS - 1);
   read_and_send_temperature();
   EXPECT_TRUE(overlay_title.empty());
   EXPECT_TRUE(MqttNotifyCapture::instance().calls.empty());
@@ -353,16 +351,14 @@ TEST_F(TemperaturePublishTest, HealthySampleRestartsFaultConfirmation) {
 
   sample_error = TEMP_SENSOR_OPEN_CIRCUIT;
   read_and_send_temperature();
-  for (int i = 0; i < 5; ++i) {
-    mock_advance_millis(5000);
-    read_and_send_temperature();
-  }
+  mock_advance_millis(TEMPERATURE_FAULT_CONFIRM_MS - 1);
+  read_and_send_temperature();
   EXPECT_TRUE(overlay_title.empty());
   EXPECT_TRUE(MqttNotifyCapture::instance().calls.empty());
   EXPECT_TRUE(alarm_calls.empty());
 
   sample_error = TEMP_SENSOR_SHORT_CIRCUIT;
-  mock_advance_millis(5000);
+  mock_advance_millis(1);
   read_and_send_temperature();
   EXPECT_EQ(overlay_title, "Error 3");
   ASSERT_EQ(MqttNotifyCapture::instance().calls.size(), 1);

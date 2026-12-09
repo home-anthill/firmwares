@@ -165,12 +165,14 @@ target_link_libraries(test_ir_lg_controller
 # ac-lg.ino is compiled as C++ via main_ino_wrapper.cpp.
 # All external dependencies (HomeAnthillCore networking and registration,
 # storage, ir_lg) are replaced by stubs defined inside test_main_ino.cpp
-# itself, so no additional .cpp files are needed.
+# itself, with feature definitions linked from ../device_features.cpp.
 # setup() and loop() compile and link but are never called by the tests.
 # ---------------------------------------------------------------------------
 add_executable(test_main_ino
   test_main_ino.cpp
+  ../device_features.cpp
   main_ino_wrapper.cpp   # thin .cpp that #includes ac-lg.ino
+  ${HOME_ANTHILL_CORE_SRC}/signing.cpp
 )
 
 target_include_directories(test_main_ino PRIVATE
@@ -182,7 +184,7 @@ target_link_libraries(test_main_ino
   GTest::gtest_main
   ArduinoJson
 )
-target_compile_definitions(test_main_ino PRIVATE HOME_ANTHILL_TEST_OLED_DISPLAY)
+target_compile_definitions(test_main_ino PRIVATE HOME_ANTHILL_TEST_OLED_DISPLAY HOME_ANTHILL_HOST_TEST)
 
 # ---------------------------------------------------------------------------
 # Register tests with CTest

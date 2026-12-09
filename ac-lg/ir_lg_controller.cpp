@@ -3,6 +3,8 @@
 #include <Arduino.h>
 // include json library (https://github.com/bblanchon/ArduinoJson)
 #include <ArduinoJson.h>
+// include ctime to check whether a signed MQTT command’s timestamp is within the allowed window
+#include <ctime>
 
 // include libraries
 // - IRremoteESP8266: https://github.com/crankyoldgit/IRremoteESP8266
@@ -14,13 +16,15 @@
 #include <IRsend.h>
 // Import the specific implementation to use LG protocol to control LG ACs
 #include <ir_LG.h>
-#include <ctime>
 
 #include "config.h"
 #include "secrets.h"
+#include "device_features.h"
+#include "ir_lg_controller.h"
 
 // private functions
 void ir_send_signal();
+static uint32_t last_command_frame;
 
 static const long COMMAND_MAX_SKEW_SECS = 300;
 static const size_t HMAC_SHA256_HEX_LEN = 64;
@@ -78,22 +82,6 @@ static bool claim_command_nonce(const char* nonce) {
   recent_command_nonces[claim_index].accepted_at = now;
   recent_command_nonces[claim_index].used = true;
   return true;
-}
-
-static bool payload_matches_registered_feature(JsonArray saved_features,
-                                               const char* feature_uuid,
-                                               const char* feature_name) {
-  for (size_t i = 0; i < saved_features.size(); i++) {
-    JsonObject feature = saved_features[i];
-    const char* saved_uuid = feature["uuid"];
-    const char* saved_name = feature["name"];
-    if (saved_uuid == nullptr || saved_name == nullptr) continue;
-    if (strcmp(saved_uuid, feature_uuid) == 0 &&
-        strcmp(saved_name, feature_name) == 0) {
-      return true;
-    }
-  }
-  return false;
 }
 
 static bool signature_equals(const char* expected, const char* actual) {
@@ -174,18 +162,9 @@ void ir_init() {
   ac.begin();
 }
 
-void ir_send_command(const char* saved_device_uuid,
-                     const char* saved_mac_address, JsonArray saved_features,
-                     char* topic, uint8_t* payload, unsigned int length) {
-  JsonDocument doc;
-  DeserializationError error = deserializeJson(doc, payload, length);
-  if (error) {
-    Serial.print("ir_send_command - deserializeJson() failed: ");
-    Serial.println(error.f_str());
-    return;
-  }
-
-  JsonArray mqttFeatures = doc.as<JsonArray>();
+static bool apply_ir_command(const char* saved_device_uuid, const char* saved_mac_address,
+                             JsonArray saved_features, char* topic, JsonArray mqttFeatures, bool tracked) {
+  bool power_off = false;
   for (size_t i = 0; i < mqttFeatures.size(); i++) {
     JsonObject mqttFeature = mqttFeatures[i];
     const char* deviceUuidval  = mqttFeature["deviceUuid"];
@@ -201,28 +180,31 @@ void ir_send_command(const char* saved_device_uuid,
     if (deviceUuidval == nullptr || macval == nullptr || modelval == nullptr ||
         featureUuidval == nullptr || featureNameval == nullptr || payloadObj.isNull()) {
       Serial.println("ir_send_command - skipping entry with null required field");
+      if (tracked) return false;
       continue;
     }
-    if (!verify_command_signature(mqttFeature)) {
-      return;
+    if (!tracked && !verify_command_signature(mqttFeature)) {
+      return false;
     }
     if (strcmp(modelval, MODEL) != 0) {
       Serial.println("ir_send_command - model mismatch, ignoring command");
-      return;
+      return false;
     }
     if (strcmp(deviceUuidval, saved_device_uuid) != 0 ||
         strcmp(macval, saved_mac_address) != 0) {
       Serial.println("ir_send_command - device identity mismatch, ignoring command");
-      return;
+      return false;
     }
-    if (!payload_matches_registered_feature(saved_features, featureUuidval,
-                                            featureNameval)) {
-      Serial.println("ir_send_command - feature_uuid is not registered for this device");
-      return;
+    const char* channel = ha::get_controller_channel_by_uuid(saved_features, featureNameval, featureUuidval);
+    if (channel == nullptr || !(strcmp(channel, CHN_ON) == 0 || strcmp(channel, CHN_SETPOINT) == 0 ||
+          strcmp(channel, CHN_MODE) == 0 || strcmp(channel, CHN_FAN_SPEED) == 0 ||
+          strcmp(channel, CHN_REBOOT) == 0)) {
+      Serial.println("Command has no supported controller channel");
+      return false;
     }
-    if (!claim_command_nonce(nonceval)) {
+    if (!tracked && !claim_command_nonce(nonceval)) {
       Serial.println("ir_send_command - replayed command nonce, ignoring command");
-      return;
+      return false;
     }
 
     Serial.printf("ir_send_command - deviceUuidval: %s\n", deviceUuidval ? deviceUuidval : "(null)");
@@ -234,19 +216,23 @@ void ir_send_command(const char* saved_device_uuid,
 
     int cmd = (int)roundf(valueval);
 
-    if (strcmp(featureNameval, "on") == 0) {
+    if (strcmp(channel, CHN_ON) == 0) {
       if (cmd == 1) {
         Serial.println("ir_send_command - setting On");
         ac.on();
       } else if (cmd == 0) {
         Serial.println("ir_send_command - setting Off");
+        if (tracked) {
+          power_off = true;
+          continue;
+        }
         ac.off();
         // because OFF is a special fixed command, and you cannot set any other parameters
         ir_send_signal();
-        return;
+        return true;
       }
     }
-    if (strcmp(featureNameval, "setpoint") == 0) {
+    if (strcmp(channel, CHN_SETPOINT) == 0) {
       if (valueval < TEMP_MIN || valueval > TEMP_MAX) {
         Serial.printf("ir_send_command - skipping setpoint: out of range (%.2f, must be %d-%d)\n", valueval, TEMP_MIN, TEMP_MAX);
         continue;
@@ -254,7 +240,7 @@ void ir_send_command(const char* saved_device_uuid,
       Serial.println("ir_send_command - setting temperature");
       ac.setTemp(valueval);
     }
-    if (strcmp(featureNameval, "mode") == 0) {
+    if (strcmp(channel, CHN_MODE) == 0) {
       switch (cmd) {
         case kLgAcCool: Serial.println("ir_send_command - setting mode to Cool"); ac.setMode(kLgAcCool); break;
         case kLgAcDry:  Serial.println("ir_send_command - setting mode to Dry");  ac.setMode(kLgAcDry);  break;
@@ -264,7 +250,7 @@ void ir_send_command(const char* saved_device_uuid,
         default: Serial.println("ir_send_command - cannot set mode. Unsupported value!"); break;
       }
     }
-    if (strcmp(featureNameval, "fanSpeed") == 0) {
+    if (strcmp(channel, CHN_FAN_SPEED) == 0) {
       switch (cmd) {
         case kLgAcFanHigh:   Serial.println("ir_send_command - setting fan speed to Max");  ac.setFan(kLgAcFanHigh);   break;
         case kLgAcFanMedium: Serial.println("ir_send_command - setting fan speed to Med");  ac.setFan(kLgAcFanMedium); break;
@@ -273,12 +259,71 @@ void ir_send_command(const char* saved_device_uuid,
         default: Serial.println("ir_send_command - cannot set fan speed. Unsupported fan value!"); break;
       }
     }
+    if (strcmp(channel, CHN_REBOOT) == 0) {
+      char expected_topic[64];
+      snprintf(expected_topic, sizeof(expected_topic), "devices/%s/values", saved_device_uuid);
+      if (strcmp(featureNameval, CHN_REBOOT) == 0 && mqttFeatures.size() == 1 &&
+          topic != nullptr && strcmp(topic, expected_topic) == 0 && payloadObj.size() == 1 &&
+          payloadObj["reboot"].is<bool>() && payloadObj["reboot"].as<bool>()) {
+        Serial.println("ir_send_signal - rebooting...");
+        ESP.restart();
+      }
+      return false;
+    }
+  }
+  if (power_off) {
+    ac.off();
   }
   ir_send_signal();
+  return true;
 }
 
+void ir_send_command(const char* saved_device_uuid,
+                     const char* saved_mac_address, JsonArray saved_features,
+                     char* topic, uint8_t* payload, unsigned int length) {
+  JsonDocument doc;
+  DeserializationError error = deserializeJson(doc, payload, length);
+  if (error) {
+    Serial.print("ir_send_command - deserializeJson() failed: ");
+    Serial.println(error.f_str());
+    return;
+  }
+
+  apply_ir_command(saved_device_uuid, saved_mac_address, saved_features, topic, doc.as<JsonArray>(), false);
+}
+
+bool apply_tracked_ir_command(JsonArray values, JsonArray features, char* message, size_t capacity) {
+  JsonObject first = values[0];
+  if (!apply_ir_command(first["deviceUuid"], first["mac"], features, nullptr, values, true)) {
+    return false;
+  }
+  for (JsonObject value : values) {
+    const char* channel = ha::get_controller_channel_by_uuid(features, value["featureName"], value["featureUuid"]);
+    JsonVariant applied = value["payload"]["value"];
+    if (strcmp(channel, CHN_ON) == 0) {
+      applied.set(ac.getPower() ? 1 : 0);
+    } else if (strcmp(channel, CHN_MODE) == 0) {
+      applied.set(ac.getMode());
+    } else if (strcmp(channel, CHN_FAN_SPEED) == 0) {
+      applied.set(ac.getFan());
+    }
+  }
+  snprintf(message, capacity, "IR frame sent: 0x%lX", static_cast<unsigned long>(last_command_frame));
+  return true;
+}
+
+
 void ir_send_signal() {
-  Serial.println("ir_send_signal - sending value via IR...");
+  static unsigned long send_count = 0;
+  const bool power_on = ac.getPower();
+  const uint32_t frame = power_on ? ac.getRaw() : kLgAcOffCommand;
+
+  Serial.printf("\nIR TX #%lu | uptime %lu ms\n", ++send_count, millis());
+  Serial.printf("  Protocol: LG2 | Bits: %u | Data: 0x%lX\n",
+                static_cast<unsigned int>(kLgBits),
+                static_cast<unsigned long>(frame));
+  Serial.printf("  AC: %s\n", power_on ? ac.toString().c_str() : "Power: Off");
+
+  last_command_frame = frame;
   ac.send();
-  Serial.println("ir_send_signal - value sent successfully!");
 }

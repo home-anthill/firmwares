@@ -13,7 +13,9 @@
 #include <ArduinoJson.h>
 #include "config.h"
 #include "secrets.h"
+#include "device_features.h"
 #include "ir_lg_controller.h"
+
 
 void reset_command_nonce_cache_for_test();
 
@@ -50,23 +52,40 @@ static char g_dummy_mac[18] = "aa:bb:cc:dd:ee:ff";
 static JsonDocument g_dummy_doc;
 
 // Invoke ir_send_command with a std::string payload.
-static void sendCommand(const std::string& json) {
+static void sendCommand(const std::string& json, bool registerReboot = false) {
   g_dummy_doc.clear();
   JsonArray saved_features = g_dummy_doc.to<JsonArray>();
   JsonObject on_feature = saved_features.add<JsonObject>();
   on_feature["uuid"] = "f1";
   on_feature["name"] = "on";
+  on_feature["type"] = "controller";
+  on_feature["channel"] = CHN_ON;
   JsonObject setpoint_feature = saved_features.add<JsonObject>();
   setpoint_feature["uuid"] = "f2";
   setpoint_feature["name"] = "setpoint";
+  setpoint_feature["type"] = "controller";
+  setpoint_feature["channel"] = CHN_SETPOINT;
   JsonObject mode_feature = saved_features.add<JsonObject>();
   mode_feature["uuid"] = "f3";
   mode_feature["name"] = "mode";
+  mode_feature["type"] = "controller";
+  mode_feature["channel"] = CHN_MODE;
   JsonObject fan_feature = saved_features.add<JsonObject>();
   fan_feature["uuid"] = "f4";
   fan_feature["name"] = "fanSpeed";
+  fan_feature["type"] = "controller";
+  fan_feature["channel"] = CHN_FAN_SPEED;
+  if (registerReboot) {
+    JsonObject reboot = saved_features.add<JsonObject>();
+    reboot["uuid"] = "f5";
+    reboot["name"] = "reboot";
+    reboot["type"] = "controller";
+    reboot["channel"] = CHN_REBOOT;
+    reboot["enable"] = false;
+  }
+  char topic[] = "devices/device-uuid-test-0000-000000000000/values";
   auto* p = reinterpret_cast<uint8_t*>(const_cast<char*>(json.c_str()));
-  ir_send_command(g_dummy_uuid, g_dummy_mac, saved_features, nullptr, p,
+  ir_send_command(g_dummy_uuid, g_dummy_mac, saved_features, topic, p,
                   static_cast<unsigned int>(json.size()));
 }
 
@@ -78,9 +97,35 @@ class IrLgTest : public ::testing::Test {
 protected:
   void SetUp() override {
     IrLgMockState::reset();
+    EspMockState::reset();
     reset_command_nonce_cache_for_test();
   }
 };
+
+TEST_F(IrLgTest, RebootRequiresRegisteredFeatureAndExplicitPayload) {
+  std::string entry = validEntry("reboot", "true", "f5");
+  sendCommand("[" + entry + "]", true);
+  EXPECT_EQ(EspMockState::instance().restart_count, 0);
+  reset_command_nonce_cache_for_test();
+  entry.replace(entry.find("\"value\""), 7, "\"reboot\"");
+  sendCommand("[" + entry + "]");
+  sendCommand("[" + entry + "," + entry + "]", true);
+  EXPECT_EQ(EspMockState::instance().restart_count, 0);
+  EXPECT_EQ(IrLgMockState::instance().send_count, 0);
+}
+
+TEST_F(IrLgTest, RebootUsesTheSharedInMemoryNonceCache) {
+  std::string entry = validEntry("reboot", "true", "f5");
+  entry.replace(entry.find("\"value\""), 7, "\"reboot\"");
+  sendCommand("[" + entry + "]", true);
+  EXPECT_EQ(EspMockState::instance().restart_count, 1);
+  sendCommand("[" + entry + "]", true);
+  EXPECT_EQ(EspMockState::instance().restart_count, 1);
+  reset_command_nonce_cache_for_test();
+  sendCommand("[" + entry + "]", true);
+  EXPECT_EQ(EspMockState::instance().restart_count, 2);
+  EXPECT_EQ(IrLgMockState::instance().send_count, 0);
+}
 
 // ===========================================================================
 // JSON parsing

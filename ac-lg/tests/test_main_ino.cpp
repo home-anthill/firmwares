@@ -16,6 +16,7 @@
 // secrets.h must come before any firmware header that uses SSL/MANUFACTURER/MODEL.
 #include "config.h"
 #include "secrets.h"
+#include "device_features.h"
 
 // Headers from the firmware (needed for function signatures only).
 #include <HomeAnthillCore.h>
@@ -129,6 +130,10 @@ bool feature_values_set(const char* name, float value) {
   return true;
 }
 
+bool feature_values_set_by_uuid(const char* name, const char* uuid, float value) {
+  return uuid != nullptr && feature_values_set(name, value);
+}
+
 // --- ir_lg — capture ir_send_command calls ----------------------------------
 
 struct IrSendCommandCall {
@@ -185,8 +190,6 @@ size_t storage_set_uuid(const char* uuid) {
 // Forward-declare the private functions defined in <main-project-arduino-file>.ino.
 // =============================================================================
 
-bool         get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name);
-JsonDocument buildFeatures();
 
 // Expose .ino globals so the fixture can reset them between tests.
 extern JsonDocument doc_features;
@@ -218,83 +221,28 @@ protected:
   void addFeature(const char* name, const char* uuid) {
     JsonObject f = saved_features.add<JsonObject>();
     f["name"] = name;
+    if (strcmp(name, "online") == 0) {
+      f["channel"] = ha::CHN_ONLINE;
+    }
     f["uuid"] = uuid;
   }
 };
 
 // =============================================================================
-// get_feature_uuid_by_name
-// =============================================================================
-
-TEST_F(MainInoTest, GetFeatureUuidByNameFindsMatchingFeature) {
-  addFeature("on",       "on-uuid-0000-0000-000000000001");
-  addFeature("setpoint", "sp-uuid-0000-0000-000000000002");
-  addFeature("mode",     "mo-uuid-0000-0000-000000000003");
-  addFeature("fanSpeed", "fn-uuid-0000-0000-000000000004");
-
-  char buf[37] = {};
-  EXPECT_TRUE(get_feature_uuid_by_name(buf, sizeof(buf), "on"));
-  EXPECT_STREQ(buf, "on-uuid-0000-0000-000000000001");
-
-  EXPECT_TRUE(get_feature_uuid_by_name(buf, sizeof(buf), "setpoint"));
-  EXPECT_STREQ(buf, "sp-uuid-0000-0000-000000000002");
-
-  EXPECT_TRUE(get_feature_uuid_by_name(buf, sizeof(buf), "mode"));
-  EXPECT_STREQ(buf, "mo-uuid-0000-0000-000000000003");
-
-  EXPECT_TRUE(get_feature_uuid_by_name(buf, sizeof(buf), "fanSpeed"));
-  EXPECT_STREQ(buf, "fn-uuid-0000-0000-000000000004");
-}
-
-TEST_F(MainInoTest, GetFeatureUuidByNameReturnsFalseWhenNotFound) {
-  addFeature("on", "on-uuid-0000-0000-000000000001");
-
-  char buf[37] = {};
-  EXPECT_FALSE(get_feature_uuid_by_name(buf, sizeof(buf), "temperature"));
-  EXPECT_STREQ(buf, "");
-}
-
-TEST_F(MainInoTest, GetFeatureUuidByNameReturnsFalseOnEmptyFeatures) {
-  char buf[37] = {};
-  EXPECT_FALSE(get_feature_uuid_by_name(buf, sizeof(buf), "on"));
-  EXPECT_STREQ(buf, "");
-}
-
-TEST_F(MainInoTest, GetFeatureUuidByNameSkipsEntriesWithNullFields) {
-  JsonObject bad = saved_features.add<JsonObject>();
-  bad["name"] = "on";
-  // no "uuid" field → skipped
-
-  addFeature("setpoint", "sp-uuid-0000-0000-000000000002");
-
-  char buf[37] = {};
-  EXPECT_FALSE(get_feature_uuid_by_name(buf, sizeof(buf), "on"));
-  EXPECT_TRUE(get_feature_uuid_by_name(buf, sizeof(buf), "setpoint"));
-}
-
-TEST_F(MainInoTest, GetFeatureUuidByNameTruncatesUuidToBufferSize) {
-  addFeature("on", "on-uuid-0000-0000-000000000001");
-
-  char buf[5] = {};
-  get_feature_uuid_by_name(buf, sizeof(buf), "on");
-  EXPECT_EQ(buf[sizeof(buf) - 1], '\0');
-  EXPECT_EQ(strnlen(buf, sizeof(buf)), 4u);
-}
-
-// =============================================================================
 // buildFeatures
 // =============================================================================
 
-TEST_F(MainInoTest, BuildFeaturesReturnsFiveFeatures) {
+TEST_F(MainInoTest, BuildFeaturesReturnsSixFeatures) {
   JsonDocument result = buildFeatures();
   JsonArray    arr    = result.as<JsonArray>();
 
-  ASSERT_EQ(arr.size(), 5u);
+  ASSERT_EQ(arr.size(), 6u);
   EXPECT_STREQ(arr[0]["name"].as<const char*>(), "on");
   EXPECT_STREQ(arr[1]["name"].as<const char*>(), "setpoint");
   EXPECT_STREQ(arr[2]["name"].as<const char*>(), "mode");
   EXPECT_STREQ(arr[3]["name"].as<const char*>(), "fanSpeed");
   EXPECT_STREQ(arr[4]["name"].as<const char*>(), "online");
+  EXPECT_STREQ(arr[5]["name"].as<const char*>(), "reboot");
 }
 
 TEST_F(MainInoTest, BuildFeaturesHasCorrectFieldsPerEntry) {
@@ -302,12 +250,16 @@ TEST_F(MainInoTest, BuildFeaturesHasCorrectFieldsPerEntry) {
   JsonArray    arr    = result.as<JsonArray>();
 
   // Command features are type "controller"; online is a sensor heartbeat.
-  for (size_t i = 0; i < arr.size() - 1; i++) {
+  for (size_t i = 0; i < 4; i++) {
     EXPECT_STREQ(arr[i]["type"].as<const char*>(), "controller") << "entry " << i;
     EXPECT_TRUE(arr[i]["enable"].as<bool>()) << "entry " << i;
   }
   EXPECT_STREQ(arr[4]["type"].as<const char*>(), "sensor");
   EXPECT_TRUE(arr[4]["enable"].as<bool>());
+  EXPECT_STREQ(arr[5]["type"].as<const char*>(), "controller");
+  EXPECT_STREQ(arr[5]["channel"].as<const char*>(), CHN_REBOOT);
+  EXPECT_FALSE(arr[5]["enable"].as<bool>());
+  EXPECT_STREQ(arr[5]["spec"]["format"].as<const char*>(), "bool");
 
   // Per-feature specifics
   EXPECT_STREQ(arr[0]["unit"].as<const char*>(), "-");
@@ -388,63 +340,69 @@ TEST_F(MainInoTest, BuildFeaturesIncludesAdmissionSpecs) {
 }
 
 // =============================================================================
-// mqtt_callback — delegates to ir_send_command
+// MQTT command envelope
 // =============================================================================
 
-// Forward-declare mqtt_callback (defined in ac-lg.ino, no header).
 void mqtt_callback(char* topic, uint8_t* payload, unsigned int length);
 
-TEST_F(MainInoTest, MqttCallbackDelegatesToIrSendCommand) {
-  const char* topic   = "devices/dev-uuid/values";
-  const char* payload = R"([{"featureName":"on","value":1}])";
-  auto* p = reinterpret_cast<uint8_t*>(const_cast<char*>(payload));
-  unsigned int len = static_cast<unsigned int>(strlen(payload));
+TEST_F(MainInoTest, MqttCallbackIgnoresUntrackedControllerValues) {
+  char topic[] = "devices/dev-uuid/values";
+  char payload[] = R"([{"featureUuid":"on-uuid","featureName":"on","value":1}])";
+  mqtt_callback(topic, reinterpret_cast<uint8_t*>(payload), strlen(payload));
 
-  mqtt_callback(const_cast<char*>(topic), p, len);
-
-  ASSERT_EQ(IrCommandCapture::instance().calls.size(), 1u);
-  EXPECT_EQ(IrCommandCapture::instance().calls[0].topic, topic);
-  EXPECT_EQ(IrCommandCapture::instance().calls[0].length, len);
-  EXPECT_EQ(g_display_message_calls, 1);
-  EXPECT_EQ(g_last_display_message_title, "Command");
-  EXPECT_EQ(g_last_display_message_detail, "Received");
+  EXPECT_TRUE(IrCommandCapture::instance().calls.empty());
+  EXPECT_TRUE(FeatureValueCapture::instance().set_calls.empty());
 }
 
-TEST_F(MainInoTest, MqttCallbackRecordsLegacyCommandValueForDisplay) {
-  const char* topic   = "devices/dev-uuid/values";
-  const char* payload = R"([{"featureName":"on","value":1}])";
-  auto* p = reinterpret_cast<uint8_t*>(const_cast<char*>(payload));
 
-  mqtt_callback(const_cast<char*>(topic), p, static_cast<unsigned int>(strlen(payload)));
-
-  ASSERT_EQ(FeatureValueCapture::instance().set_calls.size(), 1u);
-  EXPECT_EQ(FeatureValueCapture::instance().set_calls[0].name, "on");
-  EXPECT_FLOAT_EQ(FeatureValueCapture::instance().set_calls[0].value, 1.0f);
+static int appliedCommands;
+bool apply_tracked_ir_command(JsonArray, JsonArray, char* message, size_t capacity) {
+  ++appliedCommands;
+  snprintf(message, capacity, "IR frame sent: 0x1234");
+  return true;
 }
 
-TEST_F(MainInoTest, MqttCallbackRecordsSignedCommandPayloadValueForDisplay) {
-  const char* topic = "devices/dev-uuid/values";
-  const char* payload = R"([{"featureName":"setpoint","payload":{"value":22}}])";
-  auto* p = reinterpret_cast<uint8_t*>(const_cast<char*>(payload));
+TEST_F(MainInoTest, MqttCallbackAcknowledgesTrackedCommandAndResendsResultOnDuplicate) {
+  constexpr char device[] = "870a59f6-b8b5-4320-9db1-7ca160ddb14d";
+  constexpr char feature[] = "c79947e1-a745-40f0-8807-4558ed1c0c17";
+  constexpr char command[] = "c2d94c15-d12c-4734-a3ef-ab9f505b0e1c";
+  strcpy(saved_device_uuid, device);
+  doc_features = buildFeatures();
+  saved_features = doc_features.as<JsonArray>();
+  saved_features[0]["uuid"] = feature;
+  extern char mac_address[18];
 
-  mqtt_callback(const_cast<char*>(topic), p, static_cast<unsigned int>(strlen(payload)));
+  JsonDocument batch;
+  JsonObject value = batch.to<JsonArray>().add<JsonObject>();
+  value["deviceUuid"] = device;
+  value["mac"] = mac_address;
+  value["model"] = "ac-lg";
+  value["featureUuid"] = feature;
+  value["featureName"] = "on";
+  value["payload"]["value"] = 1;
+  std::string encoded;
+  serializeJson(batch, encoded);
 
-  ASSERT_EQ(FeatureValueCapture::instance().set_calls.size(), 1u);
-  EXPECT_EQ(FeatureValueCapture::instance().set_calls[0].name, "setpoint");
-  EXPECT_FLOAT_EQ(FeatureValueCapture::instance().set_calls[0].value, 22.0f);
+  JsonDocument envelope;
+  envelope["commandId"] = command;
+  envelope["batch"] = encoded;
+  envelope["expiresAt"] = static_cast<long>(time(nullptr)) + 15;
+  envelope["signature"] = "aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899";
+  std::string body;
+  serializeJson(envelope, body);
+  std::string topic = std::string("devices/") + device + "/values";
+
+  mqtt_callback(topic.data(), reinterpret_cast<uint8_t*>(body.data()), body.size());
+  mqtt_callback(topic.data(), reinterpret_cast<uint8_t*>(body.data()), body.size());
+
+  EXPECT_EQ(appliedCommands, 1);
+  EXPECT_EQ(MqttMockState::instance().last_publish_topic, std::string("devices/") + device + "/acks/" + command);
+  JsonDocument reply;
+  ASSERT_FALSE(deserializeJson(reply, MqttMockState::instance().last_publish_payload));
+  EXPECT_STREQ(reply["result"]["status"], "confirmed");
+  EXPECT_STREQ(reply["result"]["message"], "IR frame sent: 0x1234");
+  EXPECT_EQ(reply["result"]["appliedValues"][0]["value"].as<int>(), 1);
 }
 
-TEST_F(MainInoTest, MqttCallbackShowsCommandReceivedMessage) {
-  const char* topic = "devices/dev-uuid/values";
-  const char* payload = R"([
-    {"featureName":"on","value":true},
-    {"featureName":"setpoint","payload":{"value":22}}
-  ])";
-  auto* p = reinterpret_cast<uint8_t*>(const_cast<char*>(payload));
-
-  mqtt_callback(const_cast<char*>(topic), p, static_cast<unsigned int>(strlen(payload)));
-
-  EXPECT_EQ(g_display_message_calls, 1);
-  EXPECT_EQ(g_last_display_message_title, "Command");
-  EXPECT_EQ(g_last_display_message_detail, "Received");
-}
+// The sketch host tests stub the ESP32 network-report worker.
+void ha::schedule_network_report(const char*, const ha::RegistrationConfig&) {}

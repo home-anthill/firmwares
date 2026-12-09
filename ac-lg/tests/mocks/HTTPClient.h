@@ -67,6 +67,8 @@ inline StringStream g_response_stream;
 // ---------------------------------------------------------------------------
 class HTTPClient {
 public:
+  void useHTTP10(bool /*enabled*/) {}
+
   void begin(WiFiClient& /*client*/, const char* url) {
     HttpMockConfig::instance().last_url = url ? url : "";
   }

@@ -8,24 +8,23 @@
 #include <PubSubClient.h>
 // include the TimeAlarms library (https://www.arduino.cc/reference/en/libraries/timealarms/)
 #include <TimeAlarms.h>
-// include LG AC protocol constants
-#ifndef SEND_LG
-#define SEND_LG 1
-#endif
-#include <ir_LG.h>
 // eeprom lib has been deprecated for esp32, the recommended way is to use Preferences
 #include <Preferences.h>
 
 // must be the first, before any internal include
 #include "config.h"
 #include "secrets.h"
+#include "device_features.h"
 
-// include all local files
+// HomeAnthill libraries
 #include <HomeAnthillCore.h>
+#include <anthill/controller_ack.h>
 #include <HomeAnthillConfig.h>
-#include "ir_lg_controller.h"
 #include <HomeAnthillDisplay.h>
 #include <HomeAnthillDisplayConfig.h>
+
+// Device-specific headers
+#include "ir_lg_controller.h"
 #include "display_policy.h"
 
 #if SSL==true
@@ -38,92 +37,44 @@ char mac_address[18];
 
 // private functions
 void mqtt_callback(char* topic, uint8_t* payload, unsigned int length);
-bool get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name);
-void record_command_values(uint8_t* payload, unsigned int length);
 void send_online_status();
 void publish_initial_values();
 void alarms_init();
 void alarms_enable();
 void alarms_disable();
-JsonDocument buildFeatures();
 
 // alarms used to periodically publish values
 AlarmID_t alarm_online;
 // device_uuid global variable
 char saved_device_uuid[37];
-// feature channels
-constexpr char CHANNEL_AC_POWER[] = "acPower";
-constexpr char CHANNEL_AC_SETPOINT[] = "acSetpoint";
-constexpr char CHANNEL_AC_MODE[] = "acMode";
-constexpr char CHANNEL_AC_FAN_SPEED[] = "acFanSpeed";
 // features array global variable
 JsonDocument doc_features;
 JsonArray saved_features = doc_features.to<JsonArray>();
 
-bool get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name) {
-  for (int i = 0; i < saved_features.size(); i++) {
-    JsonObject feature = saved_features[i];
-    const char* uuidval = feature["uuid"];
-    const char* nameval = feature["name"];
-    if (uuidval == nullptr || nameval == nullptr) {
-      continue;
-    }
-    if (strcmp(name, nameval) == 0) {
-      strncpy(featureUuid, uuidval, max_len - 1);
-      featureUuid[max_len - 1] = '\0';
-      return true;
-    }
-  }
-  featureUuid[0] = '\0';
-  return false;
-}
-
 void mqtt_callback(char* topic, uint8_t* payload, unsigned int length) {
-  Serial.println("mqtt_callback - called");
-  ir_send_command(saved_device_uuid, mac_address, saved_features, topic, payload,
-                  length);
-  record_command_values(payload, length);
-  ha::display_show_message("Command", "Received");
-}
 
-void record_command_values(uint8_t* payload, unsigned int length) {
-  JsonDocument doc;
-  DeserializationError error = deserializeJson(doc, payload, length);
-  if (error) {
-    Serial.print("record_command_values - deserializeJson failed: ");
-    Serial.println(error.c_str());
+  // The experimental terminal-only reboot uses its existing signed payload.
+  if (length > 0 && payload[0] == '[') {
+    JsonDocument doc;
+    if (!deserializeJson(doc, payload, length) && doc.as<JsonArray>().size() == 1 &&
+        strcmp(doc[0]["featureName"] | "", CHN_REBOOT) == 0) {
+      ir_send_command(saved_device_uuid, mac_address, saved_features, topic, payload, length);
+    }
     return;
   }
-
-  JsonArray command_values = doc.as<JsonArray>();
-  if (command_values.isNull()) {
-    return;
-  }
-
-  for (JsonObject command_value : command_values) {
-    const char* feature_name = command_value["featureName"];
-    if (feature_name == nullptr) {
-      continue;
-    }
-
-    JsonVariant value = command_value["payload"]["value"];
-    if (value.isNull()) {
-      value = command_value["value"];
-    }
-    if (value.isNull() || !(value.is<bool>() || value.is<int>() || value.is<float>())) {
-      continue;
-    }
-
-    feature_values_set(feature_name, value.as<float>());
-  }
+  static ha::ControllerAcknowledgment acknowledgment;
+  acknowledgment.handle(saved_device_uuid, mac_address, MODEL, saved_features,
+                        topic, payload, length, API_TOKEN, apply_tracked_ir_command);
 }
+
+
 
 void send_online_status() {
   Serial.println("send_online_status - called");
   const char* feature_name = "online";
   feature_values_set(feature_name, 1);
   char feature_uuid[37];
-  if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), feature_name)) {
+  if (ha::get_feature_uuid_by_channel(saved_features, feature_name, ha::CHN_ONLINE, feature_uuid, sizeof(feature_uuid))) {
     ha::mqtt_notify_value(saved_device_uuid, feature_uuid, feature_name, 1, mqtt_config);
   } else {
     Serial.println("send_online_status - feature uuid not found for online");
@@ -146,98 +97,6 @@ void alarms_enable() {
 
 void alarms_disable() {
   Alarm.disable(alarm_online);
-}
-
-JsonDocument buildFeatures() {
-  JsonDocument root;
-  JsonArray array = root.to<JsonArray>();
-
-  JsonObject on = array.add<JsonObject>();
-  on["type"] = "controller";
-  on["name"] = "on";
-  // on["displayName"] = "on";
-  on["channel"] = CHANNEL_AC_POWER;
-  on["enable"] = true;
-  on["order"] = 1;
-  on["unit"] = "-";
-  JsonObject onSpec = on["spec"].to<JsonObject>();
-  onSpec["format"] = "bool";
-  
-  JsonObject setpoint = array.add<JsonObject>();
-  setpoint["type"] = "controller";
-  setpoint["name"] = "setpoint";
-  // setpoint["displayName"] = "setpoint";
-  setpoint["channel"] = CHANNEL_AC_SETPOINT;
-  setpoint["enable"] = true;
-  setpoint["order"] = 2;
-  setpoint["unit"] = "°C";
-  JsonObject setpointSpec = setpoint["spec"].to<JsonObject>();
-  setpointSpec["format"] = "int";
-  setpointSpec["min"] = 16;
-  setpointSpec["max"] = 30;
-  setpointSpec["step"] = 1;
-
-  JsonObject mode = array.add<JsonObject>();
-  mode["type"] = "controller";
-  mode["name"] = "mode";
-  // mode["displayName"] = "mode";
-  mode["channel"] = CHANNEL_AC_MODE;
-  mode["enable"] = true;
-  mode["order"] = 3;
-  mode["unit"] = "-";
-  JsonObject modeSpec = mode["spec"].to<JsonObject>();
-  modeSpec["format"] = "list";
-  JsonArray modeList = modeSpec["list"].to<JsonArray>();
-  JsonObject modeItem0 = modeList.add<JsonObject>();
-  modeItem0["value"] = kLgAcCool;
-  modeItem0["text"] = "Cool";
-  JsonObject modeItem1 = modeList.add<JsonObject>();
-  modeItem1["value"] = kLgAcDry;
-  modeItem1["text"] = "Dry";
-  JsonObject modeItem2 = modeList.add<JsonObject>();
-  modeItem2["value"] = kLgAcFan;
-  modeItem2["text"] = "Fan";
-  JsonObject modeItem3 = modeList.add<JsonObject>();
-  modeItem3["value"] = kLgAcAuto;
-  modeItem3["text"] = "Auto";
-  JsonObject modeItem4 = modeList.add<JsonObject>();
-  modeItem4["value"] = kLgAcHeat;
-  modeItem4["text"] = "Heat";
-
-  JsonObject fanSpeed = array.add<JsonObject>();
-  fanSpeed["type"] = "controller";
-  fanSpeed["name"] = "fanSpeed";
-  // fanSpeed["displayName"] = "fanSpeed";
-  fanSpeed["channel"] = CHANNEL_AC_FAN_SPEED;
-  fanSpeed["enable"] = true;
-  fanSpeed["order"] = 4;
-  fanSpeed["unit"] = "-";
-  JsonObject fanSpeedSpec = fanSpeed["spec"].to<JsonObject>();
-  fanSpeedSpec["format"] = "list";
-  JsonArray fanSpeedList = fanSpeedSpec["list"].to<JsonArray>();
-  JsonObject fanSpeedItem0 = fanSpeedList.add<JsonObject>();
-  fanSpeedItem0["value"] = kLgAcFanHigh;
-  fanSpeedItem0["text"] = "Max";
-  JsonObject fanSpeedItem1 = fanSpeedList.add<JsonObject>();
-  fanSpeedItem1["value"] = kLgAcFanMedium;
-  fanSpeedItem1["text"] = "Med";
-  JsonObject fanSpeedItem2 = fanSpeedList.add<JsonObject>();
-  fanSpeedItem2["value"] = kLgAcFanLowest;
-  fanSpeedItem2["text"] = "Min";
-  JsonObject fanSpeedItem3 = fanSpeedList.add<JsonObject>();
-  fanSpeedItem3["value"] = kLgAcFanAuto;
-  fanSpeedItem3["text"] = "Auto";
-
-  JsonObject online = array.add<JsonObject>();
-  online["type"] = "sensor";
-  online["name"] = "online";
-  online["enable"] = true;
-  online["order"] = 5;
-  online["unit"] = "-";
-  JsonObject onlineSpec = online["spec"].to<JsonObject>();
-  onlineSpec["format"] = "bool";
-
-  return root;
 }
 
 void setup() {
@@ -324,6 +183,7 @@ void setup() {
     return;
   }
   ha::feature_values_init(saved_features, true);
+  ha::schedule_network_report(saved_device_uuid, registration_config);
 #else
   // Local display values use the firmware specification, without registration.
   doc_features = buildFeatures();
@@ -357,6 +217,7 @@ void loop() {
     alarms_disable();
     Serial.println("loop - WiFi connection lost!");
     ha::wifi_reconnect(wifi_config, mac_address);
+    ha::schedule_network_report(saved_device_uuid, registration_config);
     ha::display_set_connectivity_status(true, mqtt_client.connected());
     ha::display_show_message("WiFi status", "Online");
   }

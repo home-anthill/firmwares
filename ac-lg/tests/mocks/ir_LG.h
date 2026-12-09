@@ -16,6 +16,7 @@
 // ---------------------------------------------------------------------------
 
 #include <cstdint>
+#include <string>
 
 // ---------------------------------------------------------------------------
 // LG AC constants (values match the real IRremoteESP8266 library).
@@ -24,6 +25,8 @@
 // Temperature range
 constexpr uint8_t kLgAcMinTemp = 16;
 constexpr uint8_t kLgAcMaxTemp = 30;
+constexpr uint16_t kLgBits = 28;
+constexpr uint32_t kLgAcOffCommand = 0x88C0051;
 
 // Mode constants
 constexpr uint8_t kLgAcCool = 0;
@@ -53,6 +56,7 @@ struct IrLgMockState {
   // Method call flags
   bool on_called{false};
   bool off_called{false};
+  bool power_on{false};
   bool calibrate_called{false};
   bool begin_called{false};
 
@@ -92,8 +96,21 @@ public:
   void calibrate() { IrLgMockState::instance().calibrate_called = true; }
   void begin()     { IrLgMockState::instance().begin_called = true; }
 
-  void on()  { IrLgMockState::instance().on_called  = true; }
-  void off() { IrLgMockState::instance().off_called = true; }
+  void on() {
+    IrLgMockState::instance().on_called = true;
+    IrLgMockState::instance().power_on = true;
+  }
+
+  void off() {
+    IrLgMockState::instance().off_called = true;
+    IrLgMockState::instance().power_on = false;
+  }
+
+  bool getPower() const { return IrLgMockState::instance().power_on; }
+  uint8_t getMode() const { return IrLgMockState::instance().last_mode; }
+  uint8_t getFan() const { return IrLgMockState::instance().last_fan; }
+  uint32_t getRaw() { return 0; }
+  std::string toString() const { return "Power: On"; }
 
   void setTemp(float temp) {
     IrLgMockState::instance().settemp_called = true;

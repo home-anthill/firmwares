@@ -17,14 +17,18 @@
 // must be the first, before any internal include
 #include "config.h"
 #include "secrets.h"
+#include "device_features.h"
 
-// include all local files
-#include "controller.h"
+// HomeAnthill libraries
 #include <HomeAnthillCore.h>
+#include <anthill/controller_ack.h>
 #include <HomeAnthillConfig.h>
-#include "temp_sensor.h"
 #include <HomeAnthillDisplay.h>
 #include <HomeAnthillDisplayConfig.h>
+
+// Device-specific headers
+#include "controller.h"
+#include "temp_sensor.h"
 #include "display_policy.h"
 
 #if SSL==true
@@ -37,10 +41,8 @@ char mac_address[18];
 
 // private functions
 void mqtt_callback(char *topic, uint8_t *payload, unsigned int length);
-bool get_feature_uuid_by_name(char *featureUuid, size_t max_len, const char *name);
 void feature_values_load_saved();
 void feature_values_init_saved_features();
-void record_command_values(uint8_t* payload, unsigned int length);
 void read_temp_sensor_value();
 void apply_sensor_fault_outputs();
 void send_online_status();
@@ -54,7 +56,6 @@ void alarms_disable();
 void configure_output_off(uint8_t pin, bool active_low);
 void outputs_init();
 void init_sensors();
-JsonDocument buildFeatures();
 uint8_t output_level(bool active_low, bool active);
 void write_heat_output(bool active);
 void write_cold_output(bool active);
@@ -73,11 +74,6 @@ AlarmID_t alarm_online;
 
 // device_uuid global variable
 char saved_device_uuid[37];
-// feature channels
-constexpr char CHANNEL_SETPOINT[] = "thermostatSetpoint";
-constexpr char CHANNEL_TOLERANCE[] = "thermostatTolerance";
-constexpr char CHANNEL_TEMPERATURE[] = "thermocoupleTemperature";
-constexpr char CHANNEL_MODE[] = "thermostatMode";
 // features array global variable
 JsonDocument doc_features;
 JsonArray saved_features = doc_features.to<JsonArray>();
@@ -179,29 +175,10 @@ const unsigned long CONN_REG_RETRY_MS = 10000;
 // Offline cooldown: ~12 hours; device reboots afterwards for a fresh network tack
 const unsigned long CONN_COOLDOWN_MS = 43200000UL;
 
-bool get_feature_uuid_by_name(char *featureUuid, size_t max_len, const char *name) {
-  for (int i = 0; i < saved_features.size(); i++) {
-    JsonObject feature = saved_features[i];
-    const char *uuidval = feature["uuid"];
-    const char *nameval = feature["name"];
-    if (uuidval == nullptr || nameval == nullptr) {
-      continue;
-    }
-    if (strcmp(name, nameval) == 0) {
-      strncpy(featureUuid, uuidval, max_len - 1);
-      featureUuid[max_len - 1] = '\0';
-      return true;
-    }
-  }
-  featureUuid[0] = '\0';
-  return false;
-}
-
-void mqtt_callback(char *topic, uint8_t *payload, unsigned int length) {
-  Serial.println("mqtt_callback - called");
-  set_configuration(saved_device_uuid, mac_address, saved_features, payload, length);
-  record_command_values(payload, length);
-  ha::display_show_message("Command", "Received");
+void mqtt_callback(char* topic, uint8_t* payload, unsigned int length) {
+  static ha::ControllerAcknowledgment acknowledgment;
+  acknowledgment.handle(saved_device_uuid, mac_address, MODEL, saved_features,
+                        topic, payload, length, API_TOKEN, apply_tracked_configuration);
 }
 
 void feature_values_load_saved() {
@@ -222,7 +199,12 @@ void feature_values_load_saved() {
         !(value.is<bool>() || value.is<int>() || value.is<float>())) {
       continue;
     }
-    feature_values_set(feature_name, value.as<float>());
+    const char* feature_uuid = featureValue["featureUuid"];
+    if (feature_uuid != nullptr) {
+      feature_values_set_by_uuid(feature_name, feature_uuid, value.as<float>());
+    } else {
+      feature_values_set(feature_name, value.as<float>());
+    }
   }
 }
 
@@ -237,109 +219,7 @@ void feature_values_init_saved_features() {
   feature_values_load_saved();
 }
 
-void record_command_values(uint8_t* payload, unsigned int length) {
-  JsonDocument doc;
-  DeserializationError error = deserializeJson(doc, payload, length);
-  if (error) {
-    Serial.print("record_command_values - deserializeJson failed: ");
-    Serial.println(error.c_str());
-    return;
-  }
 
-  JsonArray command_values = doc.as<JsonArray>();
-  if (command_values.isNull()) {
-    return;
-  }
-
-  for (JsonObject command_value : command_values) {
-    const char* feature_name = command_value["featureName"];
-    if (feature_name == nullptr) {
-      continue;
-    }
-
-    JsonVariant value = command_value["payload"]["value"];
-    if (value.isNull()) {
-      value = command_value["value"];
-    }
-    if (value.isNull() || !(value.is<bool>() || value.is<int>() || value.is<float>())) {
-      continue;
-    }
-
-    feature_values_set(feature_name, value.as<float>());
-  }
-}
-
-JsonDocument buildFeatures() {
-  JsonDocument root;
-  JsonArray array = root.to<JsonArray>();
-
-  JsonObject setpoint = array.add<JsonObject>();
-  setpoint["type"] = "controller";
-  setpoint["name"] = "setpoint";
-  // setpoint["displayName"] = "setpoint";
-  setpoint["channel"] = CHANNEL_SETPOINT;
-  setpoint["enable"] = true;
-  setpoint["order"] = 1;
-  setpoint["unit"] = "°C";
-  JsonObject setpointSpec = setpoint["spec"].to<JsonObject>();
-  setpointSpec["format"] = "float";
-  setpointSpec["min"] = 10;
-  setpointSpec["max"] = 35;
-  setpointSpec["step"] = 0.5;
-
-  JsonObject tolerance = array.add<JsonObject>();
-  tolerance["type"] = "controller";
-  tolerance["name"] = "tolerance";
-  // tolerance["displayName"] = "tolerance";
-  tolerance["channel"] = CHANNEL_TOLERANCE;
-  tolerance["enable"] = true;
-  tolerance["order"] = 2;
-  tolerance["unit"] = "°C";
-  JsonObject toleranceSpec = tolerance["spec"].to<JsonObject>();
-  toleranceSpec["format"] = "float";
-  toleranceSpec["min"] = 0;
-  toleranceSpec["max"] = 10;
-  toleranceSpec["step"] = 0.5;
-
-  JsonObject temperature = array.add<JsonObject>();
-  temperature["type"] = "sensor";
-  temperature["name"] = "temperature";
-  // temperature["displayName"] = "temperature";
-  temperature["channel"] = CHANNEL_TEMPERATURE;
-  temperature["enable"] = true;
-  temperature["order"] = 3;
-  temperature["unit"] = "°C";
-  JsonObject temperatureSpec = temperature["spec"].to<JsonObject>();
-  temperatureSpec["format"] = "float";
-  temperatureSpec["min"] = -40;
-  temperatureSpec["max"] = 200;
-  temperatureSpec["step"] = 0.01;
-
-  JsonObject mode = array.add<JsonObject>();
-  mode["type"] = "sensor";
-  mode["name"] = "mode";
-  // mode["displayName"] = "mode";
-  mode["channel"] = CHANNEL_MODE;
-  mode["enable"] = true;
-  mode["order"] = 4;
-  mode["unit"] = "-";
-  JsonObject modeSpec = mode["spec"].to<JsonObject>();
-  modeSpec["format"] = "float";
-  modeSpec["min"] = -1.0; // fault
-  modeSpec["max"] = 2.0;  // heating
-  modeSpec["step"] = 1.0;
-
-  JsonObject online = array.add<JsonObject>();
-  online["type"] = "sensor";
-  online["name"] = "online";
-  online["enable"] = true;
-  online["order"] = 5;
-  online["unit"] = "-";
-  JsonObject onlineSpec = online["spec"].to<JsonObject>();
-  onlineSpec["format"] = "bool";
-
-  return root;
-}
 
 void publish_sensor_value(const char* feature_name, const char* channel, float value) {
   if (!mqtt_client.connected()) {
@@ -394,8 +274,8 @@ void read_temp_sensor_value() {
   } else {
     const int mode_before_update = thermostat_mode;
 
-    feature_values_set("temperature", temp);
-    publish_sensor_value("temperature", CHANNEL_TEMPERATURE, temp);
+    feature_values_set("temperature", CHN_TEMP, temp);
+    publish_sensor_value("temperature", CHN_TEMP, temp);
 
     float setpoint = get_setpoint();
     float tolerance = get_tolerance();
@@ -469,10 +349,10 @@ void read_temp_sensor_value() {
 #endif
 
     if (thermostat_mode != mode_before_update) {
-      feature_values_set("mode", thermostat_mode);
-      publish_sensor_value("mode", CHANNEL_MODE, static_cast<float>(thermostat_mode));
+      feature_values_set("mode", CHN_MODE, thermostat_mode);
+      publish_sensor_value("mode", CHN_MODE, static_cast<float>(thermostat_mode));
       if (thermostat_mode == THERMOSTAT_MODE_COOLING_FAULT) {
-        publish_alarm("mode", CHANNEL_MODE, "thermostat-mode-error", static_cast<float>(thermostat_mode));
+        publish_alarm("mode", CHN_MODE, "thermostat-mode-error", static_cast<float>(thermostat_mode));
       }
     }
   }
@@ -487,7 +367,7 @@ void send_online_status() {
 
   const char* feature_name = "online";
   char feature_uuid[37];
-  if (get_feature_uuid_by_name(feature_uuid, sizeof(feature_uuid), feature_name)) {
+  if (ha::get_feature_uuid_by_channel(saved_features, feature_name, ha::CHN_ONLINE, feature_uuid, sizeof(feature_uuid))) {
     ha::mqtt_notify_value(saved_device_uuid, feature_uuid, feature_name, 1.0f, mqtt_config);
   } else {
     Serial.println("send_online_status - feature uuid not found for online");
@@ -784,6 +664,7 @@ void handle_connectivity() {
         conn_state = CONN_REGISTERING;
       } else {
         Serial.println("handle_connectivity - UUID found, skipping registration");
+        ha::schedule_network_report(saved_device_uuid, registration_config);
         conn_state = CONN_MQTT_TRYING;
       }
     } else {
@@ -829,6 +710,7 @@ void handle_connectivity() {
         if (uuid_len == 37 && strlen(saved_device_uuid) > 0 &&
             saved_features.size() > 0) {
           Serial.println("handle_connectivity - registered successfully, connecting to MQTT");
+          ha::schedule_network_report(saved_device_uuid, registration_config);
           conn_attempts = 0;
           conn_next_attempt_ms = 0;
           feature_values_init_saved_features();

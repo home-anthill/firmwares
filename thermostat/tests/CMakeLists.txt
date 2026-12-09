@@ -175,14 +175,19 @@ target_link_libraries(test_controller
 # thermostat.ino is compiled as C++ via main_ino_wrapper.cpp.
 # All external dependencies (HomeAnthillCore networking and registration,
 # storage, temp_sensor, display, controller) are replaced by stubs defined
-# inside test_main_ino.cpp itself, so no additional .cpp files are needed.
+# inside test_main_ino.cpp itself, with feature definitions linked from ../device_features.cpp.
 # setup() and loop() compile and link but are never called by the tests.
 # ---------------------------------------------------------------------------
 function(configure_main_ino_test target operating_mode)
+  target_sources(${target} PRIVATE ../device_features.cpp)
+
   target_compile_definitions(${target} PRIVATE
     HOME_ANTHILL_TEST_OLED_DISPLAY
     OPERATING_MODE=${operating_mode}
   )
+
+  target_sources(${target} PRIVATE ${HOME_ANTHILL_CORE_SRC}/signing.cpp)
+  target_compile_definitions(${target} PRIVATE HOME_ANTHILL_HOST_TEST)
 
   target_include_directories(${target} PRIVATE
     mocks   # Arduino.h, WiFi.h, WiFiClientSecure.h, PubSubClient.h, TimeAlarms.h stubs

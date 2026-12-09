@@ -10,8 +10,10 @@
 
 #include "config.h"
 #include "secrets.h"
+#include "device_features.h"
 #include <HomeAnthillCore.h>
 #include "controller.h"
+
 
 void reset_command_nonce_cache_for_test();
 
@@ -53,9 +55,18 @@ static void sendConfig(const std::string& json) {
   JsonObject setpoint_feature = dummy_features.add<JsonObject>();
   setpoint_feature["uuid"] = "f1";
   setpoint_feature["name"] = "setpoint";
+  setpoint_feature["type"] = "controller";
+  setpoint_feature["channel"] = CHN_SETPOINT;
   JsonObject tolerance_feature = dummy_features.add<JsonObject>();
   tolerance_feature["uuid"] = "f2";
   tolerance_feature["name"] = "tolerance";
+  tolerance_feature["type"] = "controller";
+  tolerance_feature["channel"] = CHN_TOLERANCE;
+  JsonObject extra_setpoint = dummy_features.add<JsonObject>();
+  extra_setpoint["uuid"] = "f3";
+  extra_setpoint["name"] = "setpoint";
+  extra_setpoint["type"] = "controller";
+  extra_setpoint["channel"] = "otherSetpoint";
   auto* p = reinterpret_cast<uint8_t*>(const_cast<char*>(json.c_str()));
   set_configuration(g_dummy_uuid, g_dummy_mac, dummy_features, p,
                     static_cast<unsigned int>(json.size()));
@@ -239,4 +250,14 @@ TEST_F(ControllerTest, InvalidEntryInMultiPayloadRejectsAll) {
   sendConfig(payload);
 
   EXPECT_FLOAT_EQ(get_setpoint(), 25.0f);  // default - nothing stored
+}
+
+
+TEST_F(ControllerTest, PartialUpdatePreservesOtherSettingAndRejectsAnUnwiredSetpoint) {
+  sendConfig("[" + validEntry("setpoint", "18", "f1") + "]");
+  sendConfig("[" + validEntry("tolerance", "2", "f2", "10112233445566778899aabbccddeeff") + "]");
+  sendConfig("[" + validEntry("setpoint", "22", "f3", "20112233445566778899aabbccddeeff") + "]");
+
+  EXPECT_FLOAT_EQ(get_setpoint(), 18.0f);
+  EXPECT_FLOAT_EQ(get_tolerance(), 2.0f);
 }

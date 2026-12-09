@@ -2,10 +2,13 @@
 #include <Arduino.h>
 // include json library (https://github.com/bblanchon/ArduinoJson)
 #include <ArduinoJson.h>
+// include ctime to check whether a signed MQTT command’s timestamp is within the allowed window
 #include <ctime>
 
 #include "config.h"
 #include "secrets.h"
+#include "device_features.h"
+#include "controller.h"
 
 // include local files
 #include <HomeAnthillCore.h>
@@ -75,22 +78,6 @@ static bool claim_command_nonce(const char* nonce) {
 #define TOLERANCE_MIN 0
 #define TOLERANCE_MAX 10
 
-static bool payload_matches_registered_feature(JsonArray saved_features,
-                                               const char* feature_uuid,
-                                               const char* feature_name) {
-  for (size_t i = 0; i < saved_features.size(); i++) {
-    JsonObject feature = saved_features[i];
-    const char* saved_uuid = feature["uuid"];
-    const char* saved_name = feature["name"];
-    if (saved_uuid == nullptr || saved_name == nullptr) continue;
-    if (strcmp(saved_uuid, feature_uuid) == 0 &&
-        strcmp(saved_name, feature_name) == 0) {
-      return true;
-    }
-  }
-  return false;
-}
-
 static bool signature_equals(const char* expected, const char* actual) {
   if (expected == nullptr || actual == nullptr ||
       strlen(expected) != HMAC_SHA256_HEX_LEN ||
@@ -150,51 +137,41 @@ static bool verify_command_signature(JsonObject featureValue) {
 static constexpr float DEFAULT_SETPOINT = 25.0f;
 static constexpr float DEFAULT_TOLERANCE = 5.0f;
 
-float get_setpoint() {
+static float get_stored_setting(const char* channel, const char* legacy_name, float default_value) {
   JsonDocument doc;
-  JsonArray featureValues = doc.to<JsonArray>();
-  storage_get_feature_values(featureValues);
-  for (int i = 0; i < featureValues.size(); i++) {
-    JsonObject featureValue = featureValues[i];
-    const char* f_feature_name = featureValue["featureName"];
-    if (f_feature_name == nullptr) continue;
-    float f_feature_value = featureValue["value"];
-    if (strcmp(f_feature_name, "setpoint") == 0) {
-      return f_feature_value;
+  JsonArray values = doc.to<JsonArray>();
+  storage_get_feature_values(values);
+  float legacy_value = default_value;
+  for (JsonObject entry : values) {
+    const char* saved_channel = entry["channel"];
+    if (saved_channel != nullptr && strcmp(saved_channel, channel) == 0) {
+      return entry["value"] | default_value;
+    }
+    const char* saved_name = entry["featureName"];
+    if (saved_channel == nullptr && saved_name != nullptr && strcmp(saved_name, legacy_name) == 0) {
+      legacy_value = entry["value"] | default_value;
     }
   }
-  return DEFAULT_SETPOINT;
+  return legacy_value;
+}
+
+float get_setpoint() {
+  return get_stored_setting(CHN_SETPOINT, "setpoint", DEFAULT_SETPOINT);
 }
 
 float get_tolerance() {
-  JsonDocument doc;
-  JsonArray featureValues = doc.to<JsonArray>();
-  storage_get_feature_values(featureValues);
-  for (int i = 0; i < featureValues.size(); i++) {
-    JsonObject featureValue = featureValues[i];
-    const char* f_feature_name = featureValue["featureName"];
-    if (f_feature_name == nullptr) continue;
-    float f_feature_value = featureValue["value"];
-    if (strcmp(f_feature_name, "tolerance") == 0) {
-      return f_feature_value;
-    }
-  }
-  return DEFAULT_TOLERANCE;
+  return get_stored_setting(CHN_TOLERANCE, "tolerance", DEFAULT_TOLERANCE);
 }
 
-void set_configuration(const char* saved_device_uuid,
-                       const char* saved_mac_address,
-                       JsonArray saved_features, uint8_t* payload,
-                       unsigned int length) {
-  JsonDocument doc;
-  DeserializationError error = deserializeJson(doc, payload, length);
-  if (error) {
-    Serial.print("set_setpoint - deserializeJson() failed: ");
-    Serial.println(error.f_str());
-    return;
-  }
+static bool apply_configuration(const char* saved_device_uuid, const char* saved_mac_address,
+                                JsonArray saved_features, JsonArray featureValues, bool tracked) {
+  JsonDocument saved_values_doc;
+  JsonArray saved_values = saved_values_doc.to<JsonArray>();
+  storage_get_feature_values(saved_values);
 
-  JsonArray featureValues = doc.as<JsonArray>();
+  if (featureValues.size() == 0) {
+    return false;
+  }
   for (int i = 0; i < featureValues.size(); i++) {
     JsonObject featureValue = featureValues[i];
     const char* f_device_uuid = featureValue["deviceUuid"];
@@ -218,45 +195,94 @@ void set_configuration(const char* saved_device_uuid,
     if (f_model == nullptr || f_device_uuid == nullptr || f_mac == nullptr ||
         f_feature_uuid == nullptr || f_feature_name == nullptr || payloadObj.isNull()) {
       Serial.println("set_configuration - error missing required fields in payload");
-      return;
+      return false;
     }
-    if (!verify_command_signature(featureValue)) {
-      return;
+    if (!tracked && !verify_command_signature(featureValue)) {
+      return false;
     }
     if (strcmp(f_model, MODEL) != 0) {
       Serial.println("set_configuration - error model doesn't match");
-      return;
+      return false;
     }
     if (strcmp(f_device_uuid, saved_device_uuid) != 0 ||
         strcmp(f_mac, saved_mac_address) != 0) {
       Serial.println("set_configuration - error device identity doesn't match");
-      return;
+      return false;
     }
-    if (!payload_matches_registered_feature(saved_features, f_feature_uuid,
-                                            f_feature_name)) {
-      Serial.println("set_configuration - error feature_uuid is not registered for this device");
-      return;
+    const char* channel = ha::get_controller_channel_by_uuid(saved_features, f_feature_name, f_feature_uuid);
+    if (channel == nullptr || !(strcmp(channel, CHN_SETPOINT) == 0 || strcmp(channel, CHN_TOLERANCE) == 0)) {
+      Serial.println("Command has no supported controller channel");
+      return false;
     }
-    if (!claim_command_nonce(f_nonce)) {
+    if (!tracked && !claim_command_nonce(f_nonce)) {
       Serial.println("set_configuration - replayed command nonce, ignoring command");
-      return;
+      return false;
     }
-    if (strcmp(f_feature_name, "setpoint") == 0) {
+    if (strcmp(channel, CHN_SETPOINT) == 0) {
       Serial.printf("set_configuration - setpoint - f_feature_value: %.2f\n", f_feature_value);
       if (f_feature_value < TEMP_MIN || f_feature_value > TEMP_MAX) {
         Serial.printf("set_configuration - cannot set value, because setpoint is out of range. setpoint must be >= %d and <= %d\n", TEMP_MIN, TEMP_MAX);
-        return;
+        return false;
       }
     }
-    if(strcmp(f_feature_name, "tolerance") == 0) {
+    if(strcmp(channel, CHN_TOLERANCE) == 0) {
       Serial.printf("set_configuration - tolerance - f_feature_value: %.2f\n", f_feature_value);
       if (f_feature_value < TOLERANCE_MIN || f_feature_value > TOLERANCE_MAX) {
         Serial.printf("set_configuration - cannot set value, because tolerance is out of range. tolerance must be >= %d and <= %d\n", TOLERANCE_MIN, TOLERANCE_MAX);
-        return;
+        return false;
       }
     }
-    featureValue["value"] = f_feature_value;
+    JsonObject setting;
+    for (JsonObject existing : saved_values) {
+      const char* existing_channel = existing["channel"];
+      if (existing_channel != nullptr && strcmp(existing_channel, channel) == 0) {
+        setting = existing;
+        break;
+      }
+    }
+    if (setting.isNull()) {
+      setting = saved_values.add<JsonObject>();
+    }
+    setting["channel"] = channel;
+    setting["featureName"] = f_feature_name;
+    setting["featureUuid"] = f_feature_uuid;
+    setting["value"] = f_feature_value;
   }
   // save feature values in Preferences
-  storage_set_feature_values(featureValues);
+  return !saved_values_doc.overflowed() && storage_set_feature_values(saved_values) == measureJson(saved_values);
+}
+
+void set_configuration(const char* saved_device_uuid,
+                       const char* saved_mac_address,
+                       JsonArray saved_features, uint8_t* payload,
+                       unsigned int length) {
+  JsonDocument doc;
+  DeserializationError error = deserializeJson(doc, payload, length);
+  if (error) {
+    Serial.print("set_setpoint - deserializeJson() failed: ");
+    Serial.println(error.f_str());
+    return;
+  }
+
+  apply_configuration(saved_device_uuid, saved_mac_address, saved_features, doc.as<JsonArray>(), false);
+}
+
+bool apply_tracked_configuration(JsonArray values, JsonArray features, char* message, size_t capacity) {
+  JsonObject first = values[0];
+  if (!apply_configuration(first["deviceUuid"], first["mac"], features, values, true)) {
+    return false;
+  }
+  const float setpoint = get_setpoint();
+  const float tolerance = get_tolerance();
+  for (JsonObject value : values) {
+    const char* channel = ha::get_controller_channel_by_uuid(features, value["featureName"], value["featureUuid"]);
+    const float applied = strcmp(channel, CHN_SETPOINT) == 0 ? setpoint : tolerance;
+    if (fabsf(value["payload"]["value"].as<float>() - applied) > 0.0001f) {
+      snprintf(message, capacity, "Could not verify stored settings");
+      return false;
+    }
+    value["payload"]["value"] = applied;
+  }
+  snprintf(message, capacity, "Settings applied: setpoint %.1f C, tolerance %.1f C", setpoint, tolerance);
+  return true;
 }

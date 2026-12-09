@@ -17,6 +17,7 @@
 // secrets.h must come before any firmware header that uses SSL/MODEL/API_TOKEN.
 #include "main_ino_config.h"
 #include "secrets.h"
+#include "device_features.h"
 
 #ifndef HOT_ACTIVE_LOW
 #define HOT_ACTIVE_LOW false
@@ -210,6 +211,14 @@ bool feature_values_set(const char* name, float value) {
   return true;
 }
 
+bool feature_values_set(const char* name, const char* channel, float value) {
+  return channel != nullptr && feature_values_set(name, value);
+}
+
+bool feature_values_set_by_uuid(const char* name, const char* uuid, float value) {
+  return uuid != nullptr && feature_values_set(name, value);
+}
+
 // --- temp_sensor (controllable return values) --------------------------------
 
 static float g_temp = NAN;
@@ -291,8 +300,6 @@ void set_configuration(const char* /*uuid*/, const char* /*mac*/,
 // Forward-declare functions defined in thermostat.ino (no header).
 // =============================================================================
 
-bool         get_feature_uuid_by_name(char* featureUuid, size_t max_len, const char* name);
-JsonDocument buildFeatures();
 void         read_temp_sensor_value();
 void         loop();
 void         send_online_status();
@@ -418,11 +425,14 @@ protected:
   void addFeature(const char* name, const char* uuid) {
     JsonObject f = saved_features.add<JsonObject>();
     f["name"] = name;
+    if (strcmp(name, "online") == 0) {
+      f["channel"] = ha::CHN_ONLINE;
+    }
     f["uuid"] = uuid;
     if (strcmp(name, "temperature") == 0) {
-      f["channel"] = "thermocoupleTemperature";
+      f["channel"] = CHN_TEMP;
     } else if (strcmp(name, "mode") == 0) {
-      f["channel"] = "thermostatMode";
+      f["channel"] = CHN_MODE;
     }
   }
 };
@@ -443,65 +453,6 @@ TEST_F(MainInoTest, OutputsInitStartsAllOutputsOff) {
   EXPECT_EQ(gpio.pin_values[PIN_COLD], COLD_OFF);
   EXPECT_EQ(gpio.pin_values[PIN_PUMP], PUMP_OFF);
   EXPECT_EQ(gpio.pin_values[PIN_FAN], FAN_OFF);
-}
-
-// =============================================================================
-// get_feature_uuid_by_name
-// =============================================================================
-
-TEST_F(MainInoTest, GetFeatureUuidByNameFindsAllFeatures) {
-  addFeature("setpoint",    "sp-uuid-0000-0000-000000000001");
-  addFeature("tolerance",   "tl-uuid-0000-0000-000000000002");
-  addFeature("temperature", "tm-uuid-0000-0000-000000000003");
-  addFeature("online",      "on-uuid-0000-0000-000000000004");
-
-  char buf[37] = {};
-  EXPECT_TRUE(get_feature_uuid_by_name(buf, sizeof(buf), "setpoint"));
-  EXPECT_STREQ(buf, "sp-uuid-0000-0000-000000000001");
-
-  EXPECT_TRUE(get_feature_uuid_by_name(buf, sizeof(buf), "tolerance"));
-  EXPECT_STREQ(buf, "tl-uuid-0000-0000-000000000002");
-
-  EXPECT_TRUE(get_feature_uuid_by_name(buf, sizeof(buf), "temperature"));
-  EXPECT_STREQ(buf, "tm-uuid-0000-0000-000000000003");
-
-  EXPECT_TRUE(get_feature_uuid_by_name(buf, sizeof(buf), "online"));
-  EXPECT_STREQ(buf, "on-uuid-0000-0000-000000000004");
-}
-
-TEST_F(MainInoTest, GetFeatureUuidByNameReturnsFalseWhenNotFound) {
-  addFeature("setpoint", "sp-uuid-0000-0000-000000000001");
-
-  char buf[37] = {};
-  EXPECT_FALSE(get_feature_uuid_by_name(buf, sizeof(buf), "humidity"));
-  EXPECT_STREQ(buf, "");
-}
-
-TEST_F(MainInoTest, GetFeatureUuidByNameReturnsFalseOnEmptyFeatures) {
-  char buf[37] = {};
-  EXPECT_FALSE(get_feature_uuid_by_name(buf, sizeof(buf), "temperature"));
-  EXPECT_STREQ(buf, "");
-}
-
-TEST_F(MainInoTest, GetFeatureUuidByNameSkipsEntriesWithNullFields) {
-  // Entry with name but no uuid → skipped.
-  JsonObject bad = saved_features.add<JsonObject>();
-  bad["name"] = "setpoint";
-
-  addFeature("tolerance", "tl-uuid-0000-0000-000000000002");
-
-  char buf[37] = {};
-  EXPECT_FALSE(get_feature_uuid_by_name(buf, sizeof(buf), "setpoint"));
-  EXPECT_TRUE(get_feature_uuid_by_name(buf, sizeof(buf), "tolerance"));
-}
-
-TEST_F(MainInoTest, GetFeatureUuidByNameTruncatesUuidToBufferSize) {
-  addFeature("setpoint", "sp-uuid-0000-0000-000000000001");
-
-  char buf[5] = {};
-  get_feature_uuid_by_name(buf, sizeof(buf), "setpoint");
-  EXPECT_EQ(buf[sizeof(buf) - 1], '\0');
-  EXPECT_EQ(strnlen(buf, sizeof(buf)), 4u);
 }
 
 // =============================================================================
@@ -721,7 +672,7 @@ TEST_F(MainInoTest, PublishAlarmSkipsWhenMqttIsDisconnected) {
   strncpy(saved_device_uuid, "device-uuid-test-0000-000000000000", 36);
   addFeature("mode", "mode-uuid-0000-0000-000000000005");
 
-  publish_alarm("mode", "thermostatMode", "thermostat-mode-error", -1.0f);
+  publish_alarm("mode", CHN_MODE, "thermostat-mode-error", -1.0f);
 
   EXPECT_EQ(MqttAlarmCapture::instance().calls.size(), 0u);
 }
@@ -731,7 +682,7 @@ TEST_F(MainInoTest, PublishAlarmUsesRegisteredModeFeatureWhenConnected) {
   strncpy(saved_device_uuid, "device-uuid-test-0000-000000000000", 36);
   addFeature("mode", "mode-uuid-0000-0000-000000000005");
 
-  publish_alarm("mode", "thermostatMode", "thermostat-mode-error", -1.0f);
+  publish_alarm("mode", CHN_MODE, "thermostat-mode-error", -1.0f);
 
   ASSERT_EQ(MqttAlarmCapture::instance().calls.size(), 1u);
   EXPECT_EQ(MqttAlarmCapture::instance().calls[0].feature_uuid,
@@ -1155,72 +1106,16 @@ TEST_F(MainInoTest, ReadTempAtSetpointKeepsHeatingOutputOff) {
 #endif
 
 // =============================================================================
-// mqtt_callback — delegates to set_configuration
+// MQTT command envelope
 // =============================================================================
 
-TEST_F(MainInoTest, MqttCallbackDelegatesToSetConfiguration) {
-  const char* topic   = "devices/dev-uuid/values";
-  const char* payload = R"([{"featureName":"setpoint","value":22}])";
-  auto*        p      = reinterpret_cast<uint8_t*>(const_cast<char*>(payload));
-  unsigned int len    = static_cast<unsigned int>(strlen(payload));
+TEST_F(MainInoTest, MqttCallbackIgnoresUntrackedSettings) {
+  char topic[] = "devices/dev-uuid/values";
+  char payload[] = R"([{"featureUuid":"setpoint-uuid","featureName":"setpoint","value":22}])";
+  mqtt_callback(topic, reinterpret_cast<uint8_t*>(payload), strlen(payload));
 
-  mqtt_callback(const_cast<char*>(topic), p, len);
-
-  ASSERT_EQ(SetConfigCapture::instance().calls.size(), 1u);
-  EXPECT_NE(SetConfigCapture::instance().calls[0].payload.find("setpoint"),
-            std::string::npos);
-  EXPECT_EQ(SetConfigCapture::instance().calls[0].length, len);
-  ASSERT_EQ(FeatureValuesCapture::instance().values.size(), 1u);
-  EXPECT_EQ(FeatureValuesCapture::instance().values[0].type, "setpoint");
-  EXPECT_FLOAT_EQ(FeatureValuesCapture::instance().values[0].value, 22.0f);
-  EXPECT_EQ(g_display_message_calls, 1);
-  EXPECT_EQ(g_last_display_message_title, "Command");
-  EXPECT_EQ(g_last_display_message_detail, "Received");
-}
-
-TEST_F(MainInoTest, MqttCallbackRecordsCommandValuesAndShowsCommandMessage) {
-  const char* topic   = "devices/dev-uuid/values";
-  const char* payload = R"([{"featureName":"setpoint","value":22},{"featureName":"tolerance","value":1.5}])";
-  auto*        p      = reinterpret_cast<uint8_t*>(const_cast<char*>(payload));
-
-  alarms_init();
-  mqtt_callback(const_cast<char*>(topic), p,
-                static_cast<unsigned int>(strlen(payload)));
-
-  ASSERT_EQ(FeatureValuesCapture::instance().values.size(), 2u);
-  EXPECT_EQ(FeatureValuesCapture::instance().values[0].type, "setpoint");
-  EXPECT_FLOAT_EQ(FeatureValuesCapture::instance().values[0].value, 22.0f);
-  EXPECT_EQ(FeatureValuesCapture::instance().values[1].type, "tolerance");
-  EXPECT_FLOAT_EQ(FeatureValuesCapture::instance().values[1].value, 1.5f);
-  EXPECT_EQ(g_display_message_calls, 1);
-  EXPECT_EQ(g_last_display_message_title, "Command");
-  EXPECT_EQ(g_last_display_message_detail, "Received");
-}
-
-TEST_F(MainInoTest, TemperatureReadUpdatesCacheAfterCommandMessage) {
-  const char* topic   = "devices/dev-uuid/values";
-  const char* payload = R"([{"featureName":"setpoint","value":22},{"featureName":"tolerance","value":1.5}])";
-  auto*        p      = reinterpret_cast<uint8_t*>(const_cast<char*>(payload));
-
-  alarms_init();
-  mqtt_callback(const_cast<char*>(topic), p,
-                static_cast<unsigned int>(strlen(payload)));
-  ASSERT_EQ(g_display_message_calls, 1);
-
-  g_temp = 19.25f;
-  read_temp_sensor_value();
-
-  const size_t expected_value_count = OPERATING_MODE == 1 ? 4u : 3u;
-  ASSERT_EQ(FeatureValuesCapture::instance().values.size(), expected_value_count);
-  EXPECT_EQ(FeatureValuesCapture::instance().values[0].type, "setpoint");
-  EXPECT_EQ(FeatureValuesCapture::instance().values[1].type, "tolerance");
-  EXPECT_EQ(FeatureValuesCapture::instance().values[2].type, "temperature");
-  EXPECT_FLOAT_EQ(FeatureValuesCapture::instance().values[2].value, 19.25f);
-#if OPERATING_MODE == 1
-  EXPECT_EQ(FeatureValuesCapture::instance().values[3].type, "mode");
-  EXPECT_FLOAT_EQ(FeatureValuesCapture::instance().values[3].value,
-                  static_cast<float>(MODE_HEAT));
-#endif
+  EXPECT_TRUE(SetConfigCapture::instance().calls.empty());
+  EXPECT_TRUE(FeatureValuesCapture::instance().values.empty());
 }
 
 TEST_F(MainInoTest, WifiConnectedSyncsTimeBeforeRegistrationOrMqtt) {
@@ -1347,3 +1242,8 @@ TEST_F(MainInoTest, SensorFaultServicesFanDeadlineInLoopWithoutFurtherSensorRead
   EXPECT_EQ(GpioMockState::instance().pin_values[PIN_PUMP], PUMP_OFF);
 }
 #endif
+
+bool apply_tracked_configuration(JsonArray, JsonArray, char*, size_t) { return false; }
+
+// The sketch host tests stub the ESP32 network-report worker.
+void ha::schedule_network_report(const char*, const ha::RegistrationConfig&) {}

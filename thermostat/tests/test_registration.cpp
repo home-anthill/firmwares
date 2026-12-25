@@ -49,12 +49,12 @@ protected:
 };
 
 // ===========================================================================
-// HTTP 409 Conflict — already registered, not an error
+// HTTP 409 Conflict rejects registration
 // ===========================================================================
 
-TEST_F(RegistrationTest, ConflictReturnsZeroWithoutStorageWrite) {
+TEST_F(RegistrationTest, ConflictReturnsErrorWithoutStorageWrite) {
   HttpMockConfig::instance().response_code = HTTP_CODE_CONFLICT;
-  EXPECT_EQ(ha::register_server(wifi_client, kMac, features_doc, registration_config, true), 0);
+  EXPECT_EQ(ha::register_server(wifi_client, kMac, features_doc, registration_config, true), 1);
 
   char buf[37] = {};
   EXPECT_EQ(storage_get_uuid(buf), 0u);  // nothing written to storage
@@ -142,9 +142,9 @@ TEST_F(RegistrationTest, ReturnsFourOnResponseMismatch) {
 // register_insecure_server_once — single-attempt variant
 // ===========================================================================
 
-TEST_F(RegistrationTest, OnceConflictReturnsZero) {
+TEST_F(RegistrationTest, OnceConflictReturnsError) {
   HttpMockConfig::instance().response_code = HTTP_CODE_CONFLICT;
-  EXPECT_EQ(ha::register_server(wifi_client, kMac, features_doc, registration_config, false), 0);
+  EXPECT_EQ(ha::register_server(wifi_client, kMac, features_doc, registration_config, false), 1);
 }
 
 TEST_F(RegistrationTest, OnceOkResponseRegistersAndStoresData) {

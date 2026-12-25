@@ -4,6 +4,7 @@
 
 ### Features
 
+- Restore device and feature UUIDs from successful repeat enrollment and treat HTTP 409 as a registration error.
 - Report LAN and public IP metadata through Admission from all nine networked firmware sketches through HomeAnthillCore after registration, on Wi-Fi reconnect, and periodically. Send the profile API token in the JSON body, matching registration.
 - Publish signed controller acknowledgments with IR frames or applied settings from the LG controller and thermostat firmware.
 - Register an experimental MQTT-only reboot controller on `ac-lg`, using the shared signed controller command checks.

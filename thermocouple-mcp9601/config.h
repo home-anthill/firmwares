@@ -19,8 +19,8 @@
 #define DISPLAY_BUTTON_PIN 42
 
 // I2C configuration
-#define I2C_SDA 39
-#define I2C_SCL 40
+#define I2C_SDA 39 // 8 on ha v1.0
+#define I2C_SCL 40 // 9 on ha v1.0
 
 // Default ESP32 DevModule C configuration
 #define BOARD_RGB_LED_PIN 38
@@ -37,7 +37,7 @@
 #endif
 
 // Duration of a run of faulty samples before publishing an alarm.
-constexpr unsigned long TEMPERATURE_FAULT_CONFIRM_MS = 0UL;
+constexpr unsigned long TEMPERATURE_FAULT_CONFIRM_MS = 30000UL;
 
 // DS20005426J specified accuracy ranges. The probe may have narrower limits.
 #if THERMOCOUPLE_TYPE == 'K'

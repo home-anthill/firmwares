@@ -16,7 +16,7 @@ JsonDocument buildFeatures() {
   pm1["channel"] = CHN_PM1;
   pm1["enable"] = true;
   pm1["order"] = 1;
-  pm1["unit"] = "µg/m³";
+  pm1["unit"] = PM_UNIT;
   JsonObject pm1Spec = pm1["spec"].to<JsonObject>();
   pm1Spec["format"] = "float";
   pm1Spec["min"] = 0;
@@ -30,7 +30,7 @@ JsonDocument buildFeatures() {
   pm25["channel"] = CHN_PM25;
   pm25["enable"] = true;
   pm25["order"] = 2;
-  pm25["unit"] = "µg/m³";
+  pm25["unit"] = PM_UNIT;
   JsonObject pm25Spec = pm25["spec"].to<JsonObject>();
   pm25Spec["format"] = "float";
   pm25Spec["min"] = 0;
@@ -44,7 +44,7 @@ JsonDocument buildFeatures() {
   pm4["channel"] = CHN_PM4;
   pm4["enable"] = true;
   pm4["order"] = 3;
-  pm4["unit"] = "µg/m³";
+  pm4["unit"] = PM_UNIT;
   JsonObject pm4Spec = pm4["spec"].to<JsonObject>();
   pm4Spec["format"] = "float";
   pm4Spec["min"] = 0;
@@ -58,7 +58,7 @@ JsonDocument buildFeatures() {
   pm10["channel"] = CHN_PM10;
   pm10["enable"] = true;
   pm10["order"] = 4;
-  pm10["unit"] = "µg/m³";
+  pm10["unit"] = PM_UNIT;
   JsonObject pm10Spec = pm10["spec"].to<JsonObject>();
   pm10Spec["format"] = "float";
   pm10Spec["min"] = 0;

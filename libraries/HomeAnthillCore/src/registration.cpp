@@ -76,81 +76,76 @@ int register_server(WiFiClient& wifi_client, const char* mac_address, const Json
   } while (true);
   Serial.printf("register_server - http_response_code = %d\n", http_response_code);
 
-  if (http_response_code != HTTP_CODE_OK && http_response_code != HTTP_CODE_CONFLICT) {
+  if (http_response_code != HTTP_CODE_OK) {
     Serial.println("register_server - error bad http_response_code! Cannot register this device");
     return 1;
   }
 
-  if (http_response_code == HTTP_CODE_OK) {
-    Serial.println("register_server - HTTP_CODE_OK");
-    JsonDocument static_doc;
-    DeserializationError err = deserializeJson(static_doc, http.getStream());
-    if (!err) {
-      Serial.println("register_server - deserialization succeeded!");
-      serializeJsonPretty(static_doc, Serial);
-      Serial.println();
-      const char* uuid_value = static_doc["uuid"] | static_cast<const char*>(nullptr);
-      const char* mac_value = static_doc["mac"] | static_cast<const char*>(nullptr);
-      const char* manufacturer_value = static_doc["manufacturer"] | static_cast<const char*>(nullptr);
-      const char* model_value = static_doc["model"] | static_cast<const char*>(nullptr);
-      Serial.printf("register_server - uuid_value: %s\n", uuid_value);
-      Serial.printf("register_server - mac_value: %s\n", mac_value);
-      Serial.printf("register_server - manufacturer_value: %s\n", manufacturer_value);
-      Serial.printf("register_server - model_value: %s\n", model_value);
+  Serial.println("register_server - HTTP_CODE_OK");
+  JsonDocument static_doc;
+  DeserializationError err = deserializeJson(static_doc, http.getStream());
+  if (!err) {
+    Serial.println("register_server - deserialization succeeded!");
+    serializeJsonPretty(static_doc, Serial);
+    Serial.println();
+    const char* uuid_value = static_doc["uuid"] | static_cast<const char*>(nullptr);
+    const char* mac_value = static_doc["mac"] | static_cast<const char*>(nullptr);
+    const char* manufacturer_value = static_doc["manufacturer"] | static_cast<const char*>(nullptr);
+    const char* model_value = static_doc["model"] | static_cast<const char*>(nullptr);
+    Serial.printf("register_server - uuid_value: %s\n", uuid_value);
+    Serial.printf("register_server - mac_value: %s\n", mac_value);
+    Serial.printf("register_server - manufacturer_value: %s\n", manufacturer_value);
+    Serial.printf("register_server - model_value: %s\n", model_value);
 
-      if (uuid_value == nullptr || mac_value == nullptr || manufacturer_value == nullptr || model_value == nullptr) {
-        Serial.println("register_server - error missing fields in response JSON");
-        return 3;
-      }
-
-      if (strcmp(mac_value, mac_address) != 0 || strcmp(manufacturer_value, config.manufacturer) != 0 || strcmp(model_value, config.model) != 0) {
-        Serial.println("register_server - error request and response data don't match");
-        return 4;
-      }
-
-      // print all features on terminal (debug purposes)
-      JsonArray features_arr = static_doc["features"].as<JsonArray>();
-      for (size_t i = 0; i < features_arr.size(); i++) {
-        JsonObject feature = features_arr[i];
-        const char* f_uuid_value = feature["uuid"];
-        const char* f_type_value = feature["type"];
-        const char* f_name_value = feature["name"];
-        bool f_enable_value = feature["enable"];
-        int f_order_value = feature["order"];
-        const char* f_unit_value = feature["unit"];
-        Serial.printf("\n---------------------------\n");
-        Serial.printf("register_server - f_uuid_value = %s\n", f_uuid_value);
-        Serial.printf("register_server - f_type_value = %s\n", f_type_value);
-        Serial.printf("register_server - f_name_value = %s\n", f_name_value);
-        Serial.printf("register_server - f_enable_value = %d\n", f_enable_value);
-        Serial.printf("register_server - f_order_value = %d\n", f_order_value);
-        Serial.printf("register_server - f_unit_value = %s\n", f_unit_value);
-        Serial.printf("---------------------------\n");
-      }
-
-      // save device UUID in Preferences
-      size_t len = storage_set_uuid(uuid_value);
-      if (len != strlen(uuid_value)) {
-        Serial.println("************* ERROR **************");
-        Serial.println("register_server - Cannot SAVE device UUID in Preferences");
-        Serial.println("**********************************");
-        return 2;
-      }
-      // save features array in Preferences
-      len = storage_set_features(static_doc["features"].as<JsonArray>());
-      if (len == 0) {
-        Serial.println("************* ERROR **************");
-        Serial.println("register_server - Cannot SAVE features array in Preferences");
-        Serial.println("**********************************");
-        return 2;
-      }
-    } else {
-      Serial.printf("register_server - cannot deserialize register JSON payload: %s\n", err.c_str());
+    if (uuid_value == nullptr || mac_value == nullptr || manufacturer_value == nullptr || model_value == nullptr) {
+      Serial.println("register_server - error missing fields in response JSON");
       return 3;
     }
-  } else if (http_response_code == HTTP_CODE_CONFLICT) {
-    // this is not an error, it will appear every reboot after the first registration
-    Serial.println("register_server - HTTP_CODE_CONFLICT - already registered");
+
+    if (strcmp(mac_value, mac_address) != 0 || strcmp(manufacturer_value, config.manufacturer) != 0 || strcmp(model_value, config.model) != 0) {
+      Serial.println("register_server - error request and response data don't match");
+      return 4;
+    }
+
+    // print all features on terminal (debug purposes)
+    JsonArray features_arr = static_doc["features"].as<JsonArray>();
+    for (size_t i = 0; i < features_arr.size(); i++) {
+      JsonObject feature = features_arr[i];
+      const char* f_uuid_value = feature["uuid"];
+      const char* f_type_value = feature["type"];
+      const char* f_name_value = feature["name"];
+      bool f_enable_value = feature["enable"];
+      int f_order_value = feature["order"];
+      const char* f_unit_value = feature["unit"];
+      Serial.printf("\n---------------------------\n");
+      Serial.printf("register_server - f_uuid_value = %s\n", f_uuid_value);
+      Serial.printf("register_server - f_type_value = %s\n", f_type_value);
+      Serial.printf("register_server - f_name_value = %s\n", f_name_value);
+      Serial.printf("register_server - f_enable_value = %d\n", f_enable_value);
+      Serial.printf("register_server - f_order_value = %d\n", f_order_value);
+      Serial.printf("register_server - f_unit_value = %s\n", f_unit_value);
+      Serial.printf("---------------------------\n");
+    }
+
+    // save device UUID in Preferences
+    size_t len = storage_set_uuid(uuid_value);
+    if (len != strlen(uuid_value)) {
+      Serial.println("************* ERROR **************");
+      Serial.println("register_server - Cannot SAVE device UUID in Preferences");
+      Serial.println("**********************************");
+      return 2;
+    }
+    // save features array in Preferences
+    len = storage_set_features(static_doc["features"].as<JsonArray>());
+    if (len == 0) {
+      Serial.println("************* ERROR **************");
+      Serial.println("register_server - Cannot SAVE features array in Preferences");
+      Serial.println("**********************************");
+      return 2;
+    }
+  } else {
+    Serial.printf("register_server - cannot deserialize register JSON payload: %s\n", err.c_str());
+    return 3;
   }
   return 0; // OK - registered without errors
 }

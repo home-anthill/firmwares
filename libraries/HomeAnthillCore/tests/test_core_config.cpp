@@ -37,7 +37,7 @@ TEST(CoreConfiguration, RegistrationUsesSuppliedIdentityEndpointAndTls) {
   WiFiClient client;
   JsonDocument features;
   features.to<JsonArray>();
-  EXPECT_EQ(ha::register_server(client, "aa:bb", features, config, false), 0);
+  EXPECT_EQ(ha::register_server(client, "aa:bb", features, config, false), 1);
   EXPECT_EQ(HttpMockConfig::instance().last_url, "https://admission.example:443/register");
   JsonDocument payload;
   ASSERT_FALSE(deserializeJson(payload, HttpMockConfig::instance().last_payload));
@@ -47,7 +47,7 @@ TEST(CoreConfiguration, RegistrationUsesSuppliedIdentityEndpointAndTls) {
 
   config.tls = false;
   config.port = 80;
-  EXPECT_EQ(ha::register_server(client, "aa:bb", features, config, false), 0);
+  EXPECT_EQ(ha::register_server(client, "aa:bb", features, config, false), 1);
   EXPECT_EQ(HttpMockConfig::instance().last_url, "http://admission.example:80/register");
 }
 

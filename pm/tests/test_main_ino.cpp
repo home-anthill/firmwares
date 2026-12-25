@@ -204,6 +204,9 @@ TEST_F(Sen65PublishTest, RegistersEightMeasurementsAndOnline) {
     EXPECT_EQ(saved_features[i]["order"].as<int>(), i + 1);
     EXPECT_TRUE(saved_features[i]["enable"].as<bool>());
   }
+  for (size_t i = 0; i < 4; ++i) {
+    EXPECT_STREQ(saved_features[i]["unit"].as<const char*>(), "ug/m3");
+  }
   EXPECT_STREQ(saved_features[8]["spec"]["format"].as<const char*>(), "bool");
 }
 TEST_F(Sen65PublishTest, RegistersDatasheetOutputRangesAndResolution) {

@@ -16,4 +16,6 @@ constexpr char CHN_TEMP[] = "sen65Temperature";
 constexpr char CHN_VOC_IDX[] = "sen65VocIndex";
 constexpr char CHN_NOX_IDX[] = "sen65NoxIndex";
 
+constexpr char PM_UNIT[] = "ug/m3";
+
 JsonDocument buildFeatures();

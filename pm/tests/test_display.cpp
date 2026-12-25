@@ -1,4 +1,5 @@
 #include "config.h"
+#include "device_features.h"
 #include "secrets.h"
 
 #include <gtest/gtest.h>
@@ -173,6 +174,29 @@ TEST_F(DisplayTest, ButtonPressRendersFirstAvailableFeatureValue) {
   ASSERT_GE(DisplayMockState::instance().prints.size(), 2u);
   EXPECT_EQ(DisplayMockState::instance().prints[0], "temperature");
   EXPECT_EQ(DisplayMockState::instance().prints[1], std::string("23.5 \xF8""C"));
+}
+
+TEST_F(DisplayTest, ParticulateReadingUsesAsciiUnitAndFitsAtMaximum) {
+  initDisplayForUpdate();
+  addFeatureValue(0, "pm25", PM_UNIT, 2.5f, true);
+
+  pressButtonFor(100);
+
+  const auto& prints = DisplayMockState::instance().prints;
+  ASSERT_EQ(prints.size(), 2u);
+  EXPECT_EQ(prints[1], "2.5 ug/m3");
+  clearDisplayMockCalls();
+
+  g_feature_values[0].value = 6000.0f;
+  ha::display_update();
+
+  // The compact layout prints each glyph at its own position to avoid wrapping.
+  ASSERT_EQ(prints.size(), 13u);
+  std::string reading;
+  for (size_t i = 1; i < prints.size(); ++i) {
+    reading += prints[i];
+  }
+  EXPECT_EQ(reading, "6000.0 ug/m3");
 }
 
 TEST_F(DisplayTest, UpdateDisplayRefreshesVisibleFeatureValue) {

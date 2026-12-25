@@ -49,12 +49,12 @@ protected:
 };
 
 // ===========================================================================
-// HTTP 409 Conflict — already registered, not an error
+// HTTP 409 Conflict rejects registration
 // ===========================================================================
 
-TEST_F(RegistrationTest, ConflictReturnsZeroWithoutStorageWrite) {
+TEST_F(RegistrationTest, ConflictReturnsErrorWithoutStorageWrite) {
   HttpMockConfig::instance().response_code = HTTP_CODE_CONFLICT;
-  EXPECT_EQ(ha::register_server(wifi_client, kMac, features_doc, registration_config, true), 0);
+  EXPECT_EQ(ha::register_server(wifi_client, kMac, features_doc, registration_config, true), 1);
 
   char buf[37] = {};
   EXPECT_EQ(storage_get_uuid(buf), 0u);  // nothing written to storage
@@ -78,7 +78,7 @@ TEST_F(RegistrationTest, SendsDisplayNamesInLargeRegistrationPayload) {
     spec["step"] = 0.01;
   }
 
-  ASSERT_EQ(ha::register_server(wifi_client, kMac, features_doc, registration_config, false), 0);
+  ASSERT_EQ(ha::register_server(wifi_client, kMac, features_doc, registration_config, false), 1);
   const auto& payload = HttpMockConfig::instance().last_payload;
   EXPECT_GT(payload.size(), 2048u);
   JsonDocument request;

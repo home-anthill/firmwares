@@ -50,6 +50,27 @@ TEST_F(MqttHandlerTest, NotifyAlarmUsesGenericAlarmTopic) {
             std::string::npos);
 }
 
+TEST_F(MqttHandlerTest, NotifyTextAlarmAllowsEnvelopeLargerThanStackBuffer) {
+  constexpr char device_uuid[] = "246e3256-f0dd-4fcb-82c5-ee20c2267eeb";
+  constexpr char feature_uuid[] = "41cb3f47-894c-45e9-90d9-a4d4de903896";
+  const std::string timing_line(486, '1');
+  JsonDocument report;
+  JsonArray lines = report.to<JsonArray>();
+  lines.add("LG2");
+  lines.add(timing_line);
+
+  ha::mqtt_notify_text_alarm(device_uuid, feature_uuid, "irCapture", lines, mqtt_config);
+
+  const auto& mqtt = MqttMockState::instance();
+  EXPECT_EQ(mqtt.last_publish_topic, std::string("alarms/") + device_uuid + "/features/" + feature_uuid + "/text");
+  ASSERT_GE(mqtt.last_publish_payload.size(), 768u);
+  JsonDocument envelope;
+  ASSERT_FALSE(deserializeJson(envelope, mqtt.last_publish_payload));
+  EXPECT_STREQ(envelope["payload"]["lines"][0].as<const char*>(), "LG2");
+  EXPECT_STREQ(envelope["payload"]["lines"][1].as<const char*>(), timing_line.c_str());
+  EXPECT_EQ(mqtt.disconnect_count, 0);
+}
+
 // ===========================================================================
 // mqtt_notify_value — payload structure
 // ===========================================================================

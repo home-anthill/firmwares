@@ -213,6 +213,13 @@ void setup() {
     Serial.println("**********************************");
     return;
   }
+  // Use the firmware's PM unit when populating the OLED feature cache.
+  for (JsonObject feature : saved_features) {
+    JsonString channel = feature["channel"].as<JsonString>();
+    if (channel == CHN_PM1 || channel == CHN_PM25 || channel == CHN_PM4 || channel == CHN_PM10) {
+      feature["unit"] = PM_UNIT;
+    }
+  }
   ha::feature_values_init(saved_features, false);
   ha::schedule_network_report(saved_device_uuid, registration_config);
 #else

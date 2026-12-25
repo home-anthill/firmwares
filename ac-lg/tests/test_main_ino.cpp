@@ -1,7 +1,6 @@
 #include <HomeAnthillDisplay.h>
 #include <gtest/gtest.h>
 #include <cstring>
-#include <functional>
 #include <vector>
 #include <string>
 
@@ -59,7 +58,7 @@ int ha::register_server(WiFiClient&, const char*, const JsonDocument&,
 
 // --- Shared MQTT -----------------------------------------------------------
 
-void ha::mqtt_init(Client& /*c*/, std::function<void(char*, uint8_t*, unsigned int)> /*cb*/, const ha::MqttConfig& /*config*/) {}
+void ha::mqtt_init(Client&, ha::MqttCallback, const ha::MqttConfig&, uint16_t) {}
 void ha::mqtt_connect(const char* /*uuid*/, const ha::MqttConfig& /*config*/) {}
 void ha::mqtt_notify_value(const char* /*device_uuid*/, const char* /*feature_uuid*/, const char* /*type*/, float /*value*/,
                                 const ha::MqttConfig& /*config*/, bool /*integer_value*/, const char* /*topic_name*/) {}

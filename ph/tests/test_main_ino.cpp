@@ -2,7 +2,6 @@
 #include <gtest/gtest.h>
 #include <cstring>
 #include <cmath>
-#include <functional>
 #include <vector>
 
 // Mock headers — must come before any production include.
@@ -83,7 +82,7 @@ int ha::register_server(WiFiClient&, const char*, const JsonDocument&,
 
 // --- Shared MQTT -----------------------------------------------------------
 
-void ha::mqtt_init(Client& /*c*/, std::function<void(char*, uint8_t*, unsigned int)> /*cb*/, const ha::MqttConfig& /*config*/) {
+void ha::mqtt_init(Client&, ha::MqttCallback, const ha::MqttConfig&, uint16_t) {
   g_mqtt_init_calls++;
 }
 void ha::mqtt_connect(const char*, const ha::MqttConfig&) {

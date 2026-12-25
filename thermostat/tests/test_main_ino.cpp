@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 #include <cstring>
 #include <cmath>
-#include <functional>
 #include <string>
 #include <vector>
 
@@ -82,7 +81,7 @@ int ha::register_server(WiFiClient&, const char*, const JsonDocument&,
 
 // --- Shared MQTT -----------------------------------------------------------
 
-void ha::mqtt_init(Client& /*c*/, std::function<void(char*, uint8_t*, unsigned int)> /*cb*/, const ha::MqttConfig& /*config*/) {}
+void ha::mqtt_init(Client&, ha::MqttCallback, const ha::MqttConfig&, uint16_t) {}
 void ha::mqtt_connect(const char* /*uuid*/, const ha::MqttConfig& /*config*/) {}
 bool ha::mqtt_try_connect_once(const char* /*uuid*/, const ha::MqttConfig& /*config*/) {
   auto& state = MqttMockState::instance();

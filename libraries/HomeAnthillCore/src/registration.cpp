@@ -10,6 +10,7 @@
 
 #include <memory>
 #include <new>
+#include <strings.h>
 
 #include "anthill/registration.h"
 #include "anthill/storage.h"
@@ -23,7 +24,7 @@ static std::unique_ptr<char[]> build_register_payload(const char* mac, const Jso
 * register_server function
 * returns an uint:
 *  0 => registered or already registered successfully
-*  1 => cannot register, because http status code is not 200 (ok) or 209 (already registered)
+*  1 => registration rejected or an existing enrollment has no saved identity
 *  2 => register success, but cannot save the response UUID in preferences
 *  3 => cannot deserialize register JSON response payload (probably malformed or too big)
 *  4 => response doesn't match request device (either mac, manufacturer or model are different)
@@ -76,6 +77,23 @@ int register_server(WiFiClient& wifi_client, const char* mac_address, const Json
   } while (true);
   Serial.printf("register_server - http_response_code = %d\n", http_response_code);
 
+  if (http_response_code == HTTP_CODE_CONFLICT) {
+    JsonDocument response;
+    if (!deserializeJson(response, http.getStream()) && response["message"] == "Already registered") {
+      char saved_uuid[37] = {};
+      JsonDocument saved_features;
+      JsonArray entries = saved_features.to<JsonArray>();
+      storage_get_features(entries);
+      storage_get_uuid(saved_uuid);
+      if (strlen(saved_uuid) == sizeof(saved_uuid) - 1 && entries.size() > 0) {
+        Serial.println("register_server - already registered, using saved identity");
+        return 0;
+      }
+      Serial.println("register_server - already registered, but saved identity is missing");
+      return 1;
+    }
+  }
+
   if (http_response_code != HTTP_CODE_OK) {
     Serial.println("register_server - error bad http_response_code! Cannot register this device");
     return 1;
@@ -102,7 +120,7 @@ int register_server(WiFiClient& wifi_client, const char* mac_address, const Json
       return 3;
     }
 
-    if (strcmp(mac_value, mac_address) != 0 || strcmp(manufacturer_value, config.manufacturer) != 0 || strcmp(model_value, config.model) != 0) {
+    if (strcasecmp(mac_value, mac_address) != 0 || strcmp(manufacturer_value, config.manufacturer) != 0 || strcmp(model_value, config.model) != 0) {
       Serial.println("register_server - error request and response data don't match");
       return 4;
     }

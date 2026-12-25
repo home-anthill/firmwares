@@ -25,7 +25,7 @@ static constexpr const char* kUuid = "test-uuid-0000-0000-000000000000";
 // defined in secrets.h — built dynamically so the test works with any secrets.h.
 static std::string valid_response() {
   return std::string(
-    R"({"uuid":"test-uuid-0000-0000-000000000000","mac":"aa:bb:cc:dd:ee:ff","manufacturer":")")
+    R"({"uuid":"test-uuid-0000-0000-000000000000","mac":"AA:BB:CC:DD:EE:FF","manufacturer":")")
     + MANUFACTURER
     + R"(","model":")"
     + MODEL
@@ -58,6 +58,38 @@ TEST_F(RegistrationTest, ConflictReturnsErrorWithoutStorageWrite) {
 
   char buf[37] = {};
   EXPECT_EQ(storage_get_uuid(buf), 0u);  // nothing written to storage
+}
+
+TEST_F(RegistrationTest, RepeatEnrollmentKeepsSavedIdentity) {
+  const char* uuid = "12345678-1234-4234-8234-123456789abc";
+  ASSERT_EQ(storage_set_uuid(uuid), 36u);
+  JsonDocument saved_features;
+  JsonArray entries = saved_features.to<JsonArray>();
+  entries.add<JsonObject>()["uuid"] = "12345678-1234-4234-8234-123456789def";
+  ASSERT_GT(storage_set_features(entries), 0u);
+  auto& http = HttpMockConfig::instance();
+  http.response_code = HTTP_CODE_CONFLICT;
+
+  http.response_body = R"({"error":"profile device limit of 100 reached"})";
+  EXPECT_EQ(ha::register_server(wifi_client, kMac, features_doc, registration_config, false), 1);
+  http.response_body = R"({"message":"Already registered"})";
+  EXPECT_EQ(ha::register_server(wifi_client, kMac, features_doc, registration_config, false), 0);
+
+  char saved_uuid[37] = {};
+  EXPECT_GT(storage_get_uuid(saved_uuid), 0u);
+  EXPECT_STREQ(saved_uuid, uuid);
+  JsonDocument restored_features;
+  JsonArray restored = restored_features.to<JsonArray>();
+  storage_get_features(restored);
+  ASSERT_EQ(restored.size(), 1u);
+  EXPECT_STREQ(restored[0]["uuid"].as<const char*>(), "12345678-1234-4234-8234-123456789def");
+}
+
+TEST_F(RegistrationTest, RepeatEnrollmentRequiresSavedIdentity) {
+  auto& http = HttpMockConfig::instance();
+  http.response_code = HTTP_CODE_CONFLICT;
+  http.response_body = R"({"message":"Already registered"})";
+  EXPECT_EQ(ha::register_server(wifi_client, kMac, features_doc, registration_config, false), 1);
 }
 
 TEST_F(RegistrationTest, SendsDisplayNamesInLargeRegistrationPayload) {

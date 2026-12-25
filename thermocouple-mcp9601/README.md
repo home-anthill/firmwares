@@ -89,7 +89,7 @@ feature name is `temperatureStatus`; `payload.value` contains the error code:
 
 | Code | Meaning |
 |---|---|
-| 0 | Recovery / OK status (no push notification) |
+| 0 | Recovery / OK status |
 | 1 | MCP9601 initialization failed (missing device or incorrect identity) |
 | 2 | MCP9601 open circuit or input out of range |
 | 3 | MCP9601 short-circuit probe status |
@@ -115,8 +115,10 @@ temperature display.
 
 Nonzero fault transitions and nonzero status on MQTT reconnection additionally
 publish the signed alarm above with a separate nonce. Repeated identical faults
-do not repeat alarms between reconnects. Recovery publishes ordinary status
-telemetry with value 0 and does not send an alarm. The GUI and app hide a status
+do not repeat alarms between reconnects. The first valid reading after a
+confirmed fault publishes status telemetry and a signed `temperature-status`
+alarm, both with value 0. The alarm receiver and notifier use this event to send
+“Temperature sensor recovered.” The GUI and app hide a status
 card whose value is 0. Online heartbeats remain independent of probe health.
 Initialization failure requires reboot before initialization is attempted again.
 

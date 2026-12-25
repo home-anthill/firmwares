@@ -98,8 +98,7 @@ void read_and_send_temperature() {
     if (status_changed) {
       ha::mqtt_notify_value(saved_device_uuid, status_feature_uuid, "temperatureStatus", error, mqtt_config, false, "temperature-status");
     }
-    if ((temperature_status_pending || status_changed) && error != TEMP_SENSOR_OK && mqtt_client.connected()) {
-      // in case of a new error send it via mqtt as alarm
+    if ((status_changed || (temperature_status_pending && error != TEMP_SENSOR_OK)) && mqtt_client.connected()) {
       ha::mqtt_notify_alarm(saved_device_uuid, status_feature_uuid, "temperatureStatus", "temperature-status", error, mqtt_config);
     }
   } else {

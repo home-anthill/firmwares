@@ -60,7 +60,7 @@ int ha::register_server(WiFiClient&, const char*, const JsonDocument&,
 
 // --- Shared MQTT -----------------------------------------------------------
 
-void ha::mqtt_init(Client& /*c*/, std::function<void(char*, uint8_t*, unsigned int)> /*cb*/, const ha::MqttConfig& /*config*/) {}
+void ha::mqtt_init(Client&, ha::MqttCallback, const ha::MqttConfig&, uint16_t) {}
 void ha::mqtt_connect(const char* /*uuid*/, const ha::MqttConfig& /*config*/) {}
 
 // Capture every mqtt_notify_value() call so tests can inspect it.
@@ -198,8 +198,10 @@ class TemperaturePublishTest : public ::testing::Test {
  protected:
   void ConfirmFault() {
     read_and_send_temperature();
-    mock_advance_millis(TEMPERATURE_FAULT_CONFIRM_MS);
-    read_and_send_temperature();
+    if (TEMPERATURE_FAULT_CONFIRM_MS > 0) {
+      mock_advance_millis(TEMPERATURE_FAULT_CONFIRM_MS);
+      read_and_send_temperature();
+    }
   }
 
   void SetUp() override {
@@ -278,7 +280,7 @@ TEST_F(TemperaturePublishTest, PublishesOnline) {
   ASSERT_EQ(MqttNotifyCapture::instance().calls.size(), 1);
   EXPECT_EQ(MqttNotifyCapture::instance().calls[0].type, "online");
 }
-TEST_F(TemperaturePublishTest, FaultTransitionsPublishStatusAndAlarmOnce) {
+TEST_F(TemperaturePublishTest, FaultAndRecoveryTransitionsPublishStatusAndAlarmOnce) {
   MqttMockState::instance().connected_val = true;
   for (auto error : {TEMP_SENSOR_INIT_ERROR, TEMP_SENSOR_OPEN_CIRCUIT,
                      TEMP_SENSOR_SHORT_CIRCUIT, TEMP_SENSOR_OPEN_AND_SHORT,
@@ -297,14 +299,19 @@ TEST_F(TemperaturePublishTest, FaultTransitionsPublishStatusAndAlarmOnce) {
   sample = 23;
   sample_error = TEMP_SENSOR_OK;
   read_and_send_temperature();
-  ASSERT_EQ(alarm_calls.size(), 5);
+  ASSERT_EQ(alarm_calls.size(), 6);
+  EXPECT_EQ(alarm_calls.back().type, "temperature-status");
+  EXPECT_EQ(alarm_calls.back().feature_uuid, "feature-1");
+  EXPECT_EQ(alarm_calls.back().value, TEMP_SENSOR_OK);
   const auto& calls = MqttNotifyCapture::instance().calls;
   EXPECT_EQ(calls[calls.size() - 2].type, "temperatureStatus");
   EXPECT_EQ(calls[calls.size() - 2].value, 0);
+  read_and_send_temperature();
+  EXPECT_EQ(alarm_calls.size(), 6);
   sample = NAN;
   sample_error = TEMP_SENSOR_INVALID_READING;
   ConfirmFault();
-  EXPECT_EQ(alarm_calls.size(), 6);
+  EXPECT_EQ(alarm_calls.size(), 7);
 }
 TEST_F(TemperaturePublishTest, SkipsOfflineFaultAlarms) {
   sample = NAN;
@@ -336,6 +343,9 @@ TEST_F(TemperaturePublishTest, ReconnectPublishesStatusOnlyWhenItChanges) {
 }
 
 TEST_F(TemperaturePublishTest, HealthySampleRestartsFaultConfirmation) {
+  if (TEMPERATURE_FAULT_CONFIRM_MS == 0) {
+    GTEST_SKIP() << "Fault confirmation is disabled";
+  }
   MqttMockState::instance().connected_val = true;
   sample_error = TEMP_SENSOR_OPEN_CIRCUIT;
   read_and_send_temperature();

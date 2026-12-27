@@ -12,7 +12,7 @@
 - Arduino firmware targets ESP32-S3. Use `./build-all.sh` for builds and host tests, or use `--build-only` or `--test-only` separately. The active firmware list is in that script and `.github/workflows/run-build.yml`.
 - From a sketch directory, build with `arduino-cli compile --libraries ../libraries --fqbn esp32:esp32:esp32s3 ./<sketch>.ino`. Use the device README for dependencies and upload instructions.
 - From the repo root, test a single sketch with `cmake -S <sketch>/tests -B <sketch>/tests/build`, `cmake --build <sketch>/tests/build`, and `ctest --test-dir <sketch>/tests/build --output-on-failure`. Host suites use GoogleTest and Arduino/ESP32 mocks. Validate sensor accuracy or IR behavior on hardware when applicable.
-- `thermostat-mcp9600-simulator` is a separate ESP-IDF project. Follow its README for wiring and bench checks. Keep its README and CI aligned on ESP-IDF v5.5.4 and ESP32-S3.
+- `thermostat-mcp9600-simulator` and `thermocouple-mcp9601-simulator` are separate ESP-IDF projects. Follow their READMEs for wiring and bench checks. Keep their READMEs and CI aligned on ESP-IDF v6.1.1 and ESP32-S3.
 - For a new Arduino firmware, add its sketch, device features, `config.h`, README, and host tests, then update both the build script and CI matrix.
 
 ## Shared firmware contracts

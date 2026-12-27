@@ -4,7 +4,7 @@ This standalone ESP-IDF firmware turns an ESP32-S3 into an I2C peripheral at
 address `0x67`. It implements the MCP9601 registers used by the unchanged
 Adafruit MCP9601 library in `../thermocouple-mcp9601`.
 
-The project uses the ESP-IDF version-2 I2C slave driver. The register selector
+The project uses the ESP-IDF I2C slave driver. The register selector
 is captured by `on_receive` during the write phase, and `on_request` wakes a
 high-priority response task while the ESP32-S3 stretches SCL. This avoids the
 stale response produced by Arduino `Wire` during Adafruit BusIO repeated-start
@@ -14,7 +14,7 @@ No Arduino libraries or network credentials are required.
 ## Requirements
 
 - ESP32-S3 simulator board
-- ESP-IDF v5.5.4
+- ESP-IDF v6.1.1
 - Sensor firmware and simulator connected to separate USB ports
 - Shared I2C bus and ground
 
@@ -111,7 +111,7 @@ Install the tested ESP-IDF release:
 ```bash
 mkdir -p ~/esp
 cd ~/esp
-git clone --branch v5.5.4 --recursive https://github.com/espressif/esp-idf.git
+git clone --branch v6.1.1 --recursive https://github.com/espressif/esp-idf.git
 cd esp-idf
 ./install.sh esp32s3
 ```
@@ -119,7 +119,6 @@ cd esp-idf
 Load the ESP-IDF environment in every new terminal:
 
 ```bash
-source ~/.espressif/python_env/idf5.5_py3.14_env/bin/activate
 source ~/esp/esp-idf/export.sh
 ```
 
@@ -128,26 +127,13 @@ source ~/esp/esp-idf/export.sh
 From this simulator directory:
 
 ```bash
-source ~/.espressif/python_env/idf5.5_py3.14_env/bin/activate
 source ~/esp/esp-idf/export.sh
 idf.py set-target esp32s3
 idf.py build
 ```
 
-`sdkconfig.defaults` enables the version-2 I2C slave driver required by this
-project. After `set-target`, confirm the generated configuration contains:
+ESP-IDF 6 includes the I2C slave driver used by this project by default.
 
-```bash
-grep CONFIG_I2C_ENABLE_SLAVE_DRIVER_VERSION_2 sdkconfig
-```
-
-Expected:
-
-```text
-CONFIG_I2C_ENABLE_SLAVE_DRIVER_VERSION_2=y
-```
-
-If an old `sdkconfig` predates this project, remove only that generated file and run `idf.py set-target esp32s3` again.
 
 ### Find the simulator UART
 

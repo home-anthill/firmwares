@@ -152,7 +152,7 @@ jobs:
       - name: Build MCP9600 simulator
         uses: espressif/esp-idf-ci-action@v1
         with:
-          esp_idf_version: v5.5.4
+          esp_idf_version: v6.1.1
           target: esp32s3
           path: thermostat-mcp9600-simulator
 
@@ -168,6 +168,6 @@ jobs:
       - name: Build MCP9601 simulator
         uses: espressif/esp-idf-ci-action@v1
         with:
-          esp_idf_version: v5.5.4
+          esp_idf_version: v6.1.1
           target: esp32s3
           path: thermocouple-mcp9601-simulator
